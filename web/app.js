@@ -331,13 +331,18 @@
       const res = await fetch('./firing-order.wasm');
       if (!res.ok) throw new Error('HTTP ' + res.status);
       wasmBytes = await res.arrayBuffer();
-      const imports = {
-        env: { emscripten_notify_memory_growth() {} },
-        wasi_snapshot_preview1: {
-          proc_exit(code) { throw new Error('WASM exited ' + code); },
-        },
-      };
-      const { instance } = await WebAssembly.instantiate(wasmBytes.slice(0), imports);
+      const mod = await WebAssembly.compile(wasmBytes.slice(0));
+      const imports = {};
+      for (const imp of WebAssembly.Module.imports(mod)) {
+        if (imp.kind !== 'function') continue;
+        if (!imports[imp.module]) imports[imp.module] = {};
+        if (imp.module === 'wasi_snapshot_preview1' && imp.name === 'proc_exit') {
+          imports[imp.module][imp.name] = (code) => { throw new Error('WASM exited ' + code); };
+        } else {
+          imports[imp.module][imp.name] = () => 0;
+        }
+      }
+      const instance = await WebAssembly.instantiate(mod, imports);
       const e = instance.exports;
       if (e._initialize) e._initialize();
       const count = e.fo_load_specs();

@@ -1596,6 +1596,7 @@ private:
 //  8. WAV FILES
 // =============================================================================
 
+#if !defined(__EMSCRIPTEN__)
 class WavWriter {
 public:
     bool open(const std::string& path) {
@@ -1626,7 +1627,6 @@ private:
     }
 };
 
-#if !defined(__EMSCRIPTEN__)
 static bool renderFile(const EngineSpec& spec, const std::string& path, double seconds, int mic = 0, bool log = false) {
     Engine e(spec); Studio st; AutoDriver d; WavWriter w;
     st.mic = mic; st.volume = 0.9;
