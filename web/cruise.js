@@ -495,24 +495,54 @@
       const baseOffset = this.trackPos % SEG_LEN;
       const camX = (this.camLagX * 0.8 + this.laneX * 0.2) * (ROAD_HALF * 0.86);
       const camY = info.y + camH;
+      const camZ = this.camMode === 1 ? 2.1 : 5.6;
 
       this.drawSky(ctx, w, h, horizonY, info.tunnel, info.coastal);
 
       const projected = [];
-      let cx = 0;
-      let dx = 0;
       const camTilt = this.roll * w * 0.06;
+      const nearZ = 1.2;
+      const camRel = baseOffset - camZ;
+      const segAt = (rel) => {
+        const idx = ((baseSeg + Math.floor(rel / SEG_LEN)) % NUM_SEGS + NUM_SEGS) % NUM_SEGS;
+        return this.segs[idx];
+      };
+      let roadX = 0;
+      let heading = 0;
+      let cursor = camRel;
+      const advanceTo = (target) => {
+        while (cursor < target - 1e-9) {
+          const seg = segAt(cursor);
+          const segEnd = (Math.floor(cursor / SEG_LEN + 1e-9) + 1) * SEG_LEN;
+          const end = Math.min(target, segEnd);
+          const ds = end - cursor;
+          const bend = seg.curve * 0.19;
+          roadX += (heading + 0.5 * bend * ds) * ds;
+          heading += bend * ds;
+          cursor = end;
+        }
+      };
+      const project = (z, rel, seg, y) => {
+        advanceTo(rel);
+        const scale = focal / z;
+        return {
+          seg, z, scale,
+          sx: w * 0.5 + (roadX - camX) * scale + camTilt * (1 - Math.min(1, z / 280)),
+          sy: horizonY - (y - camY) * scale,
+          rw: ROAD_HALF * scale,
+        };
+      };
+
+      // Keep a near-plane point so the closest band always reaches the car.
+      const nearRel = camRel + nearZ;
+      const nearInfo = this.getInterp(this.trackPos - camZ + nearZ);
+      projected.push(project(nearZ, nearRel, segAt(nearRel), nearInfo.y));
 
       for (let n = 0; n < DRAW_SEGS; n++) {
+        const z = n * SEG_LEN - camRel;
+        if (z <= nearZ) continue;
         const seg = this.segs[(baseSeg + n) % NUM_SEGS];
-        const z = (n * SEG_LEN - baseOffset) + (this.camMode === 1 ? 2.1 : 5.6);
-        if (z <= 1.2) continue;
-        const scale = focal / z;
-        const sx = w * 0.5 + (cx - camX) * scale + camTilt * (1 - Math.min(1, z / 280));
-        const sy = horizonY - (seg.y - camY) * scale;
-        projected.push({ seg, z, sx, sy, rw: ROAD_HALF * scale, scale });
-        cx += dx;
-        dx += seg.curve * SEG_LEN * 0.19;
+        projected.push(project(z, n * SEG_LEN, seg, seg.y));
       }
 
       // Compute visible hill-crest clip height per segment (front-to-back) so ground behind a hill never pokes through
