@@ -31,9 +31,18 @@ const readStr = (ptr) => {
 };
 
 const count = e.fo_load_specs();
-if (count < 1) {
-  console.error('No engines reported by fo_load_specs()');
+if (count < 21) {
+  console.error(`Expected at least 21 canonical engines, got ${count}`);
   process.exit(1);
+}
+const seenNames = new Set();
+for (let i = 0; i < count; i++) {
+  const nm = readStr(e.fo_engine_name(i));
+  if (!nm || seenNames.has(nm)) {
+    console.error(`Invalid or duplicate engine at index ${i}: "${nm}"`);
+    process.exit(1);
+  }
+  seenNames.add(nm);
 }
 
 e.fo_init();

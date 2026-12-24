@@ -3,7 +3,7 @@
 (() => {
   const MIC_NAMES = ['Outside', 'Engine bay', 'Cabin'];
   const CAM_NAMES = ['Chase', 'Cabin', 'Flyby'];
-  const CAM_TO_MIC = [0, 2, 0];   // Chase=Outside, Cabin=Cabin, Flyby=Outside+Doppler
+  const CAM_TO_MIC = [0, 2, 0];
   const SIM_RATE = 48000;
 
   const $ = (id) => document.getElementById(id);
@@ -14,88 +14,91 @@
     modeCruise: $('mode-cruise'),
     topCpu: $('top-cpu'),
     btnAudio: $('btn-audio'),
-    volSlider: $('volume-slider'),
-    volValue: $('volume-value'),
-    btnVolDown: $('btn-vol-down'),
-    btnVolUp: $('btn-vol-up'),
 
-    // TUI Bench mode
-    engineNum: $('engine-num'),
-    engineName: $('engine-name'),
-    engineRedlineTag: $('engine-redline-tag'),
-    engineBlurb: $('engine-blurb'),
-    btnPrev: $('btn-prev'),
-    btnNext: $('btn-next'),
+    // TUI elements
     engineGrid: $('engine-grid'),
+    engineBlurb: $('engine-blurb'),
     rpmVal: $('rpm-val'),
-    tachBar: $('tach-bar'),
     tachFill: $('tach-fill'),
-    tachRedline: $('tach-redline'),
+    tachBar: $('tach-bar'),
     tachBadge: $('tach-badge'),
     gVal: $('g-val'),
     gPos: $('g-pos'),
     gNeg: $('g-neg'),
     gPeakPos: $('g-peak-pos'),
     gPeakNeg: $('g-peak-neg'),
+    barGas: $('bar-gas'),
+    barBrake: $('bar-brake'),
+    barClutch: $('bar-clutch'),
     gearVal: $('gear-val'),
     kmhVal: $('kmh-val'),
     kwVal: $('kw-val'),
     nmVal: $('nm-val'),
     mapVal: $('map-val'),
-    scope: $('scope'),
-    barGas: $('bar-gas'),
-    barBrake: $('bar-brake'),
-    barClutch: $('bar-clutch'),
-    statusEngine: $('status-engine'),
-    statusEvent: $('status-event'),
-    statusNote: $('status-note'),
-    statusMetaGearbox: $('status-meta-gearbox'),
-    statusMetaTc: $('status-meta-tc'),
-    statusMetaMic: $('status-meta-mic'),
-    statusMetaVol: $('status-meta-vol'),
-    statusCpu: $('status-cpu'),
-    statusRate: $('status-rate'),
-    btnIgnition: $('btn-ignition'),
     btnGearbox: $('btn-gearbox'),
     lblGearbox: $('lbl-gearbox'),
     btnTraction: $('btn-traction'),
     lblTraction: $('lbl-traction'),
     btnMic: $('btn-mic'),
     lblMic: $('lbl-mic'),
+    btnVolDown: $('btn-vol-down'),
+    btnVolUp: $('btn-vol-up'),
+    volValue: $('volume-value'),
+    statusCpu: $('status-cpu'),
+    statusEngine: $('status-engine'),
+    statusRec: $('status-rec'),
+    statusEvent: $('status-event'),
+    statusNote: $('status-note'),
+
+    // Clickable TUI legend
+    legGas: $('leg-gas'),
+    legBrake: $('leg-brake'),
+    legClutch: $('leg-clutch'),
+    legBlip: $('leg-blip'),
+    legShiftUp: $('leg-shift-up'),
+    legShiftDn: $('leg-shift-dn'),
+    btnGearboxLeg: $('btn-gearbox-leg'),
+    btnTractionLeg: $('btn-traction-leg'),
+    btnIgnition: $('btn-ignition'),
     btnAuto: $('btn-auto'),
+    btnPrev: $('btn-prev'),
+    btnNext: $('btn-next'),
+    btnMicLeg: $('btn-mic-leg'),
     btnRecord: $('btn-record'),
     lblRecord: $('lbl-record'),
+    legMode: $('leg-mode'),
+
+    // Mobile TUI touch pedals
     pedalBrake: $('pedal-brake'),
     pedalClutch: $('pedal-clutch'),
-    pedalGas: $('pedal-gas'),
-    btnShiftDown: $('btn-shift-down'),
-    btnShiftUp: $('btn-shift-up'),
     btnBlip: $('btn-blip'),
-    latchSlider: $('latch-slider'),
-    latchVal: $('latch-val'),
+    pedalGas: $('pedal-gas'),
 
-    // Cruise mode
+    // Cruise elements
     cruiseCanvas: $('cruise-canvas'),
-    cruiseHud: $('cruise-hud'),
+    cruiseTopHud: $('cruise-top-hud'),
     hudZone: $('hud-zone'),
     hudGrade: $('hud-grade'),
     hudEcho: $('hud-echo'),
+    cruiseDrawer: $('cruise-drawer'),
+    drawerClose: $('drawer-close'),
+    cruiseEngineList: $('cruise-engine-list'),
+    cruiseLegend: $('cruise-legend'),
+    cruiseHud: $('cruise-hud'),
     hudEngNum: $('hud-eng-num'),
     hudEngName: $('hud-eng-name'),
     hudEvent: $('hud-event'),
     hudRpm: $('hud-rpm'),
     hudTachBar: $('hud-tach-bar'),
     hudShift: $('hud-shift'),
-    hudBarGas: $('hud-bar-gas'),
-    hudBarBrk: $('hud-bar-brk'),
-    hudBarClt: $('hud-bar-clt'),
     hudGear: $('hud-gear'),
     hudKmh: $('hud-kmh'),
     hudMap: $('hud-map'),
     hudG: $('hud-g'),
     cruisePrev: $('cruise-prev'),
+    cruiseEngineBtn: $('cruise-engine-btn'),
+    cbtnEngLabel: $('cbtn-eng-label'),
     cruiseNext: $('cruise-next'),
-    cruiseSelect: $('cruise-engine-select'),
     cruiseCam: $('cruise-cam'),
     lblCam: $('lbl-cam'),
     cruiseGearbox: $('cruise-gearbox'),
@@ -103,10 +106,12 @@
     cruiseTraction: $('cruise-traction'),
     lblCTraction: $('lbl-c-traction'),
     cruiseAuto: $('cruise-auto'),
+    cruiseIgn: $('cruise-ign'),
     cruiseRec: $('cruise-rec'),
     lblCRec: $('lbl-c-rec'),
     cruiseHudToggle: $('cruise-hud-toggle'),
-    cruiseIgn: $('cruise-ign'),
+    cruiseDeckToggle: $('cruise-deck-toggle'),
+    cruiseDeck: $('cruise-deck'),
     btnSteerLeft: $('btn-steer-left'),
     btnSteerRight: $('btn-steer-right'),
     cShiftDown: $('c-shift-down'),
@@ -115,27 +120,27 @@
     cBlip: $('c-blip'),
     cBrake: $('c-brake'),
     cGas: $('c-gas'),
-    gamepadStatus: $('gamepad-status'),
   };
 
-  const presetBtns = Array.from(document.querySelectorAll('.preset-btn'));
-  const scopeCtx = el.scope.getContext('2d');
   const cruise = window.CruiseWorld ? new window.CruiseWorld(el.cruiseCanvas) : null;
 
   // App state
-  let mode = 'tui';            // 'tui' | 'cruise'
+  let mode = 'tui';
   let hudVisible = true;
-  let camMode = 0;             // 0=Chase, 1=Cabin, 2=Flyby
+  let deckVisible = window.matchMedia && (window.matchMedia('(max-width: 760px)').matches || window.matchMedia('(pointer: coarse)').matches);
+  let drawerOpen = false;
+  let camMode = 0;
   let wasmBytes = null;
   let engines = [];
   let currentEngine = 0;
+  let switchingTo = -1;        // >= 0 while waiting for WASM telemetry to confirm new engine index
   let ctx = null;
   let node = null;
   let audioRunning = false;
   let starting = false;
 
   let volume = 0.8;
-  let mic = 0;                 // 0=Outside, 1=Engine bay, 2=Cabin
+  let mic = 0;
   let autoGear = false;
   let traction = true;
   let autoDrive = false;
@@ -164,9 +169,8 @@
   let plainCtrlDown = false;
   let ctrlUsedAsMod = false;
 
-  // Telemetry / display state
+  // Telemetry & UI timers
   let lastTelem = null;
-  let latestScope = null;
   let cpuLoad = 0;
   let sampleRateShown = 48000;
   let peakPosG = 0;
@@ -176,8 +180,9 @@
   let noteText = '';
   let noteUntil = 0;
   let lastWorldSent = 0;
+  let legendTimer = null;
   let lastFrameTime = performance.now();
-  let cruiseState = { reverse: false, reverseKmh: 0, zone: 'Valley Straight', grade: 0, tunnel: 0, wall: 0 };
+  let cruiseState = { reverse: false, reverseKmh: 0, zone: 'Valley Straight', grade: 0, tunnel: 0, wall: 0, flybyActive: false, flybyDist: 14, flybyPan: 0 };
 
   function readCString(memory, ptr) {
     const bytes = new Uint8Array(memory.buffer);
@@ -186,13 +191,17 @@
     return new TextDecoder('utf-8').decode(bytes.subarray(ptr, end));
   }
 
-  function say(text, durationMs = 3200) {
+  function say(text, durationMs = 3000) {
     noteText = text;
     noteUntil = performance.now() + durationMs;
   }
 
   function post(msg) {
     if (node) node.port.postMessage(msg);
+  }
+
+  function blurFocus(target) {
+    if (target && typeof target.blur === 'function') target.blur();
   }
 
   function formatRedline(redline, isFlap) {
@@ -215,9 +224,30 @@
     return WebAssembly.instantiate(mod, imports);
   }
 
+  function applyDeckVisibility() {
+    el.cruiseDeck.classList.toggle('hidden-deck', !deckVisible);
+    el.cruiseDeckToggle.classList.toggle('active', deckVisible);
+  }
+
+  function flashCruiseLegend() {
+    el.cruiseLegend.classList.remove('faded');
+    clearTimeout(legendTimer);
+    legendTimer = setTimeout(() => {
+      el.cruiseLegend.classList.add('faded');
+    }, 4500);
+  }
+
+  function setDrawerOpen(open) {
+    drawerOpen = !!open;
+    el.cruiseDrawer.classList.toggle('hidden', !drawerOpen);
+    el.cruiseEngineBtn.setAttribute('aria-expanded', String(drawerOpen));
+    if (!drawerOpen) blurFocus(document.activeElement);
+  }
+
   function setMode(nextMode) {
     if (mode === nextMode) return;
     mode = nextMode;
+    setDrawerOpen(false);
     document.body.className = mode === 'cruise' ? 'mode-cruise' : 'mode-tui';
     el.modeTui.classList.toggle('hidden', mode !== 'tui');
     el.modeCruise.classList.toggle('hidden', mode !== 'cruise');
@@ -226,8 +256,9 @@
     el.btnModeTui.setAttribute('aria-selected', String(mode === 'tui'));
     el.btnModeCruise.setAttribute('aria-selected', String(mode === 'cruise'));
 
-    // Keep audio running continuously — only update world acoustics & camera mic routing
+    // Keep audio stream alive continuously — only switch acoustic routing
     if (mode === 'tui') {
+      if (cruise) cruise.resetDriveState();
       post({ type: 'world', grade: 0, tunnel: 0, wall: 0 });
       post({ type: 'flyby', active: false, dist: 10, pan: 0 });
       post({ type: 'mic', mic });
@@ -235,6 +266,8 @@
       post({ type: 'mic', mic: CAM_TO_MIC[camMode] });
       if (cruise) cruise.setCameraMode(camMode);
       lastWorldSent = 0;
+      applyDeckVisibility();
+      flashCruiseLegend();
     }
   }
 
@@ -256,8 +289,6 @@
     el.cBrake.classList.toggle('pressed', brakeHeld || padBrake > 0.1);
     el.pedalClutch.classList.toggle('pressed', clutchHeld);
     el.cClutch.classList.toggle('pressed', clutchHeld);
-    el.btnBlip.classList.toggle('pressed', blipActive);
-    el.cBlip.classList.toggle('pressed', blipActive);
     el.btnSteerLeft.classList.toggle('pressed', steerL);
     el.btnSteerRight.classList.toggle('pressed', steerR);
 
@@ -267,30 +298,20 @@
   function currentSteerInput() {
     const l = (keySteerL || ptrSteerL.size > 0) ? -1 : 0;
     const r = (keySteerR || ptrSteerR.size > 0) ? 1 : 0;
-    const keyVal = l + r;
-    if (keyVal !== 0) return keyVal;
+    const k = l + r;
+    if (k !== 0) return k;
     return Math.abs(padSteer) > 0.08 ? padSteer : 0;
   }
 
   function setLatch(val) {
     latched = Math.max(0, Math.min(1, val));
-    const pct = Math.round(latched * 100);
-    el.latchSlider.value = String(pct);
-    el.latchVal.textContent = pct + '%';
-    for (const btn of presetBtns) {
-      const bVal = Number(btn.dataset.latch);
-      btn.classList.toggle('active', Math.abs(pct - bVal) <= 2 && (pct > 0 || bVal === 0));
-    }
     if (latched > 0 && autoDrive) setAutoDrive(false);
     sendPedals();
   }
 
   function setVolume(v) {
     volume = Math.max(0, Math.min(1.5, v));
-    const pct = Math.round(volume * 100);
-    el.volSlider.value = String(pct);
-    el.volValue.textContent = pct + '%';
-    if (el.statusMetaVol) el.statusMetaVol.textContent = `volume ${pct}%`;
+    el.volValue.textContent = Math.round(volume * 100) + '%';
     post({ type: 'volume', volume });
   }
 
@@ -298,14 +319,12 @@
     if (mode === 'tui') {
       mic = (mic + 1) % 3;
       el.lblMic.textContent = MIC_NAMES[mic];
-      el.statusMetaMic.textContent = 'mic ' + MIC_NAMES[mic];
       post({ type: 'mic', mic });
     } else {
       camMode = (camMode + 1) % 3;
       el.lblCam.textContent = CAM_NAMES[camMode];
       if (cruise) cruise.setCameraMode(camMode);
-      const targetMic = CAM_TO_MIC[camMode];
-      post({ type: 'mic', mic: targetMic });
+      post({ type: 'mic', mic: CAM_TO_MIC[camMode] });
       if (camMode !== 2) post({ type: 'flyby', active: false, dist: 10, pan: 0 });
       say(`Camera: ${CAM_NAMES[camMode]}`);
     }
@@ -313,14 +332,11 @@
 
   function setAutoGear(on) {
     autoGear = !!on;
-    const label = autoGear ? 'Automatic' : 'Manual';
-    el.lblGearbox.textContent = label;
-    el.lblCGearbox.textContent = label;
-    el.btnGearbox.classList.toggle('active', autoGear);
+    el.lblGearbox.textContent = autoDrive ? 'auto-drive' : (autoGear ? 'automatic' : 'manual');
+    el.lblCGearbox.textContent = autoGear ? 'Auto' : 'Manual';
     el.cruiseGearbox.classList.toggle('active', autoGear);
-    el.statusMetaGearbox.textContent = autoDrive ? 'gearbox auto-drive' : ('gearbox ' + (autoGear ? 'automatic' : 'manual'));
     post({ type: 'autoGear', on: autoGear });
-    say(autoGear ? 'Automatic gearbox: gas and brake only' : 'Manual gearbox: Shift/X up, Ctrl/Z down');
+    say(autoGear ? 'Automatic gearbox' : 'Manual gearbox: Shift/X up, Ctrl/Z down');
   }
 
   function setTraction(on) {
@@ -328,8 +344,6 @@
     const txt = traction ? 'on' : 'off';
     el.lblTraction.textContent = txt;
     el.lblCTraction.textContent = txt;
-    if (el.statusMetaTc) el.statusMetaTc.textContent = `traction ${txt}`;
-    el.btnTraction.classList.toggle('active', traction);
     el.cruiseTraction.classList.toggle('active', traction);
     post({ type: 'traction', on: traction });
     say(traction ? 'Traction control on' : 'Traction control off: expect wheelspin');
@@ -337,92 +351,110 @@
 
   function setAutoDrive(on) {
     autoDrive = !!on;
-    el.btnAuto.classList.toggle('active', autoDrive);
+    el.lblGearbox.textContent = autoDrive ? 'auto-drive' : (autoGear ? 'automatic' : 'manual');
     el.cruiseAuto.classList.toggle('active', autoDrive);
-    el.statusMetaGearbox.textContent = autoDrive ? 'gearbox auto-drive' : ('gearbox ' + (autoGear ? 'automatic' : 'manual'));
     post({ type: 'autoDrive', on: autoDrive });
     if (autoDrive) say('Auto-drive on — press gas or brake to take over');
   }
 
+  // Explicit clean handoff when changing engines (no phantom R, stale speed, or mismatched RPM)
   function selectEngine(idx) {
     if (engines.length === 0) return;
     currentEngine = ((idx % engines.length) + engines.length) % engines.length;
-    setLatch(0);
+    switchingTo = audioRunning ? currentEngine : -1;
+    latched = 0;
     peakPosG = 0;
     peakNegG = 0;
+    if (cruise) cruise.resetDriveState();
+    sendPedals();
     updateEngineHeader();
-    renderEngineGridActive();
-    el.cruiseSelect.value = String(currentEngine);
+    renderCatalogActive();
+    setDrawerOpen(false);
     post({ type: 'engine', index: currentEngine });
+    // Keep auto-drive active if it was on; re-assert preferences after switch
+    if (autoDrive) post({ type: 'autoDrive', on: true });
+    post({ type: 'autoGear', on: autoGear });
+    post({ type: 'traction', on: traction });
   }
 
   function updateEngineHeader() {
     const e = engines[currentEngine];
     if (!e) return;
     const num = String(e.index + 1).padStart(2, '0');
-    el.engineNum.textContent = num;
-    el.engineName.textContent = e.name;
-    el.engineRedlineTag.textContent = e.isFlap ? 'loose flap' : `${formatRedline(e.redline, false)} redline`;
     el.engineBlurb.textContent = e.blurb;
     el.hudEngNum.textContent = num;
     el.hudEngName.textContent = e.name;
-    const redlinePct = 100 - (1 / 1.08 - 0.03) * 100;
-    el.tachRedline.style.width = redlinePct.toFixed(1) + '%';
+    el.cbtnEngLabel.textContent = `${num} ${e.name}`;
   }
 
-  function renderEngineCatalog() {
-    el.engineGrid.style.setProperty('--engine-rows', String(Math.ceil(engines.length / 3)));
+  function renderCatalog() {
+    const rows = Math.ceil(engines.length / 3);
+    el.engineGrid.style.setProperty('--engine-rows', String(rows));
+    el.cruiseEngineList.style.setProperty('--engine-rows', String(rows));
     el.engineGrid.innerHTML = '';
-    el.cruiseSelect.innerHTML = '';
+    el.cruiseEngineList.innerHTML = '';
+
     for (const e of engines) {
-      const num = String(e.index + 1).padStart(2, '0');
+      const displayNum = String(e.index + 1);
+      const padNum = displayNum.padStart(2, '0');
       const rpmStr = formatRedline(e.redline, e.isFlap);
 
-      // TUI grid entry
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'engine-item' + (e.index === currentEngine ? ' active' : '');
-      btn.dataset.index = String(e.index);
-      btn.title = e.blurb;
+      // Pure flat TUI row
+      const row = document.createElement('button');
+      row.type = 'button';
+      row.className = 'tui-eng-row' + (e.index === currentEngine ? ' active' : '');
+      row.dataset.index = String(e.index);
+      row.role = 'option';
+      row.setAttribute('aria-selected', String(e.index === currentEngine));
+      row.title = e.blurb;
 
-      const left = document.createElement('span');
-      left.className = 'engine-item-left';
-      const idx = document.createElement('span');
-      idx.className = 'engine-item-idx mono';
-      idx.textContent = num;
-      const name = document.createElement('span');
-      name.className = 'engine-item-name';
-      name.textContent = e.name;
-      left.appendChild(idx);
-      left.appendChild(name);
-
-      const rpm = document.createElement('span');
-      rpm.className = 'engine-item-rpm mono';
-      rpm.textContent = rpmStr;
-      btn.appendChild(left);
-      btn.appendChild(rpm);
-      btn.addEventListener('click', () => {
+      const idxSpan = document.createElement('span');
+      idxSpan.className = 'tui-eng-idx';
+      idxSpan.textContent = displayNum;
+      const nameSpan = document.createElement('span');
+      nameSpan.className = 'tui-eng-name';
+      nameSpan.textContent = e.name;
+      row.appendChild(idxSpan);
+      row.appendChild(nameSpan);
+      row.addEventListener('click', (ev) => {
         selectEngine(e.index);
+        blurFocus(ev.currentTarget);
         if (!audioRunning && !starting) startAudio();
       });
-      el.engineGrid.appendChild(btn);
+      el.engineGrid.appendChild(row);
 
-      // Cruise dropdown entry
-      const opt = document.createElement('option');
-      opt.value = String(e.index);
-      opt.textContent = `${num}  ${e.name} (${rpmStr})`;
-      el.cruiseSelect.appendChild(opt);
+      // Cruise drawer row
+      const dBtn = document.createElement('button');
+      dBtn.type = 'button';
+      dBtn.className = 'drawer-item' + (e.index === currentEngine ? ' active' : '');
+      dBtn.dataset.index = String(e.index);
+      dBtn.title = e.blurb;
+      const left = document.createElement('span');
+      left.textContent = `${padNum}  ${e.name}`;
+      const right = document.createElement('small');
+      right.textContent = rpmStr;
+      dBtn.appendChild(left);
+      dBtn.appendChild(right);
+      dBtn.addEventListener('click', (ev) => {
+        selectEngine(e.index);
+        blurFocus(ev.currentTarget);
+        if (!audioRunning && !starting) startAudio();
+      });
+      el.cruiseEngineList.appendChild(dBtn);
     }
-    el.cruiseSelect.value = String(currentEngine);
   }
 
-  function renderEngineGridActive() {
+  function renderCatalogActive() {
     for (const child of el.engineGrid.children) {
+      const active = Number(child.dataset.index) === currentEngine;
+      child.classList.toggle('active', active);
+      child.setAttribute('aria-selected', String(active));
+    }
+    for (const child of el.cruiseEngineList.children) {
       child.classList.toggle('active', Number(child.dataset.index) === currentEngine);
     }
   }
 
-  // WAV export from recorded 48 kHz interleaved float32 chunks
   function saveWav(chunks) {
     let totalSamples = 0;
     for (const c of chunks) totalSamples += c.length;
@@ -471,17 +503,17 @@
     if (!recording) {
       recording = true;
       recChunks = [];
-      el.btnRecord.classList.add('recording');
+      el.statusRec.textContent = '● recording';
+      el.lblRecord.textContent = 'stop rec';
       el.cruiseRec.classList.add('recording');
-      el.lblRecord.textContent = 'Stop rec';
       el.lblCRec.textContent = 'Stop';
       post({ type: 'record', on: true });
       say('Recording 48 kHz WAV...');
     } else {
       recording = false;
-      el.btnRecord.classList.remove('recording');
+      el.statusRec.textContent = '';
+      el.lblRecord.textContent = 'record';
       el.cruiseRec.classList.remove('recording');
-      el.lblRecord.textContent = 'Record';
       el.lblCRec.textContent = 'Rec';
       post({ type: 'record', on: false });
     }
@@ -497,10 +529,16 @@
       if (e._initialize) e._initialize();
       const count = e.fo_load_specs();
       const list = [];
+      const seen = new Set();
       for (let i = 0; i < count; i++) {
+        const name = readCString(e.memory, e.fo_engine_name(i));
+        if (seen.has(name)) {
+          console.warn('Duplicate engine name in WASM catalog:', name);
+        }
+        seen.add(name);
         list.push({
           index: i,
-          name: readCString(e.memory, e.fo_engine_name(i)),
+          name,
           blurb: readCString(e.memory, e.fo_engine_blurb(i)),
           redline: e.fo_engine_redline(i),
           idle: e.fo_engine_idle(i),
@@ -511,10 +549,10 @@
       }
       engines = list;
       updateEngineHeader();
-      renderEngineCatalog();
+      renderCatalog();
     } catch (err) {
       el.statusEngine.textContent = 'failed to load firing-order.wasm: ' + err.message;
-      el.statusEngine.className = 'status-text error';
+      el.statusEngine.className = 'tui-state error';
     }
   }
 
@@ -523,13 +561,13 @@
     if (audioRunning && ctx) {
       if (ctx.state === 'running') {
         await ctx.suspend();
-        el.btnAudio.textContent = 'Resume audio';
+        el.btnAudio.textContent = 'Resume';
         el.btnAudio.classList.remove('running');
         el.statusEngine.textContent = 'paused';
-        el.statusEngine.className = 'status-text';
+        el.statusEngine.className = 'tui-state';
       } else {
         await ctx.resume();
-        el.btnAudio.textContent = 'Pause audio';
+        el.btnAudio.textContent = 'Pause';
         el.btnAudio.classList.add('running');
       }
       return;
@@ -542,11 +580,11 @@
     try {
       if (!wasmBytes) {
         const res = await fetch('./firing-order.wasm');
-        if (!res.ok) throw new Error('Could not load firing-order.wasm (HTTP ' + res.status + ')');
+        if (!res.ok) throw new Error('HTTP ' + res.status);
         wasmBytes = await res.arrayBuffer();
       }
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      if (!AudioCtx) throw new Error('Web Audio API is not supported in this browser');
+      if (!AudioCtx) throw new Error('Web Audio API is not supported');
       try {
         ctx = new AudioCtx({ sampleRate: SIM_RATE, latencyHint: 'interactive' });
       } catch {
@@ -585,15 +623,14 @@
           if (engines.length === 0) {
             engines = m.engines;
             updateEngineHeader();
-            renderEngineCatalog();
+            renderCatalog();
           }
           audioRunning = true;
           starting = false;
           sampleRateShown = m.sampleRate;
           el.btnAudio.disabled = false;
-          el.btnAudio.textContent = 'Pause audio';
+          el.btnAudio.textContent = 'Pause';
           el.btnAudio.classList.add('running');
-          el.statusRate.textContent = (m.sampleRate / 1000).toFixed(m.sampleRate % 1000 ? 1 : 0) + ' kHz';
           post({ type: 'engine', index: currentEngine });
           post({ type: 'volume', volume });
           post({ type: 'mic', mic: mode === 'cruise' ? CAM_TO_MIC[camMode] : mic });
@@ -606,11 +643,13 @@
           el.btnAudio.disabled = false;
           el.btnAudio.textContent = 'Retry';
           el.statusEngine.textContent = 'audio error: ' + m.message;
-          el.statusEngine.className = 'status-text error';
+          el.statusEngine.className = 'tui-state error';
         } else if (m.type === 'telemetry') {
           lastTelem = m.data;
           cpuLoad = m.cpu;
-          latestScope = m.scope;
+          if (switchingTo >= 0 && Math.round(lastTelem[21]) === switchingTo) {
+            switchingTo = -1;
+          }
           if (lastTelem[23] > 0.5) say('Too fast for that gear: it would over-rev the engine');
         } else if (m.type === 'recChunk') {
           recChunks.push(m.data);
@@ -627,7 +666,7 @@
       el.btnAudio.disabled = false;
       el.btnAudio.textContent = 'Start engine';
       el.statusEngine.textContent = String(err && err.message ? err.message : err);
-      el.statusEngine.className = 'status-text error';
+      el.statusEngine.className = 'tui-state error';
     }
   }
 
@@ -638,60 +677,73 @@
     for (const p of pads) { if (p && p.connected) { pad = p; break; } }
     if (!pad) {
       if (padGas !== 0 || padBrake !== 0 || padSteer !== 0 || padClutch) {
-        padGas = 0; padBrake = 0; padSteer = 0; padClutch = false;
+        padGas = padBrake = padSteer = 0; padClutch = false;
         sendPedals();
       }
       return;
     }
-
     const dead = (v) => (Math.abs(v) < 0.08 ? 0 : v);
     const s = dead(pad.axes[0] || 0);
     const g = pad.buttons[7] ? pad.buttons[7].value : 0;
     const b = pad.buttons[6] ? pad.buttons[6].value : 0;
     const c = !!(pad.buttons[1] && pad.buttons[1].pressed);
     const changed = Math.abs(g - padGas) > 0.01 || Math.abs(b - padBrake) > 0.01 || c !== padClutch;
-    padSteer = s;
-    padGas = g;
-    padBrake = b;
-    padClutch = c;
+    padSteer = s; padGas = g; padBrake = b; padClutch = c;
     if (changed) {
       if ((g > 0.08 || b > 0.08) && autoDrive) setAutoDrive(false);
       sendPedals();
     }
-
-    // Edge-triggered button actions
     const pressed = (idx) => pad.buttons[idx] && pad.buttons[idx].pressed && !padPrevButtons[idx];
     if (pressed(5) || pressed(0)) post({ type: 'shift', dir: 1 });
     if (pressed(4) || pressed(2)) post({ type: 'shift', dir: -1 });
     if (pressed(3)) cyclePerspective();
     if (pressed(9)) setMode(mode === 'tui' ? 'cruise' : 'tui');
     padPrevButtons = pad.buttons.map((bt) => !!bt.pressed);
-
-    el.gamepadStatus.textContent = `Controller connected: ${pad.id.slice(0, 36)}`;
   }
 
-  function drawScope() {
-    const w = el.scope.width;
-    const h = el.scope.height;
-    scopeCtx.clearRect(0, 0, w, h);
-    scopeCtx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
-    scopeCtx.lineWidth = 1;
-    scopeCtx.beginPath();
-    scopeCtx.moveTo(0, h / 2);
-    scopeCtx.lineTo(w, h / 2);
-    scopeCtx.stroke();
-    if (!latestScope) return;
-    scopeCtx.strokeStyle = '#42d67c';
-    scopeCtx.lineWidth = 1.6;
-    scopeCtx.beginPath();
-    const len = latestScope.length;
-    for (let i = 0; i < len; i++) {
-      const x = (i / (len - 1)) * w;
-      const y = h / 2 - Math.max(-1, Math.min(1, latestScope[i])) * (h * 0.44);
-      if (i === 0) scopeCtx.moveTo(x, y);
-      else scopeCtx.lineTo(x, y);
+  // Single unified telemetry view shared by both TUI and Cruise HUDs
+  function computeTelemetryView() {
+    const spec = engines[currentEngine];
+    if (!spec || !lastTelem || switchingTo >= 0) {
+      return {
+        rpm: 0, rpmPct: 0, gearTxt: spec && spec.isProp ? 'PROP' : 'N',
+        kmh: 0, kw: 0, nm: 0, map: 1.013, g: 0,
+        throttle: 0, brake: 0, clutch: 1,
+        running: false, limiter: false, shiftNow: false,
+        evtText: '', evtClass: 'tui-event',
+      };
     }
-    scopeCtx.stroke();
+    const t = lastTelem;
+    const rpm = t[0];
+    const throttle = t[1];
+    const brake = t[3];
+    const clutch = t[4];
+    const map = t[5] * 1.013;
+    const isRev = mode === 'cruise' && cruiseState.reverse;
+    const kmh = isRev ? cruiseState.reverseKmh : t[7];
+    const kw = t[8];
+    const nm = t[9];
+    const slip = t[10];
+    const g = t[11];
+    const gear = t[12];
+    const running = t[13] > 0.5;
+    const limiter = t[14] > 0.5;
+    const clutchSlip = t[16] > 0.5;
+    const tcCut = t[17] > 0.5;
+    const launch = t[18] > 0.5;
+    const scale = spec.redline * 1.08;
+    const rpmPct = Math.max(0, Math.min(100, (rpm / scale) * 100));
+    const gearTxt = spec.isProp ? 'PROP' : (isRev ? 'R' : (gear === 0 ? 'N' : String(Math.round(gear))));
+    const shiftNow = gear > 0 && gear < spec.gears && rpm > spec.redline * 0.93;
+
+    let evtText = '';
+    let evtClass = 'tui-event';
+    if (launch) evtText = 'launch control: let go of the brake';
+    else if (Math.abs(slip) > 0.3 && kmh > 1) { evtText = slip > 0 ? 'wheelspin' : 'wheels locking'; evtClass = 'tui-event danger'; }
+    else if (tcCut) evtText = 'traction control';
+    else if (clutchSlip) { evtText = 'clutch slipping'; evtClass = 'tui-event muted'; }
+
+    return { rpm, rpmPct, gearTxt, kmh, kw, nm, map, g, throttle, brake, clutch, running, limiter, shiftNow, evtText, evtClass };
   }
 
   function renderFrame(now) {
@@ -705,38 +757,33 @@
       sendPedals();
     }
 
-    // Update Cruise virtual world whenever visible
+    const switching = switchingTo >= 0;
+
     if (mode === 'cruise' && cruise) {
       const gasHeld = keyGas || ptrGas.size > 0 || padGas > 0.1 || latched > 0.05;
       const brakeHeld = keyBrake || ptrBrake.size > 0 || padBrake > 0.1;
-      cruiseState = cruise.step(dt, { steer: currentSteerInput(), gasHeld, brakeHeld }, lastTelem);
-      cruise.draw(lastTelem);
+      cruiseState = cruise.step(dt, { steer: currentSteerInput(), gasHeld, brakeHeld, switching }, lastTelem);
+      cruise.draw(lastTelem, switching);
 
       if (audioRunning && now - lastWorldSent > 45) {
         lastWorldSent = now;
         post({ type: 'world', grade: cruiseState.grade, tunnel: cruiseState.tunnel, wall: cruiseState.wall });
-        post({
-          type: 'flyby',
-          active: cruiseState.flybyActive,
-          dist: cruiseState.flybyDist,
-          pan: cruiseState.flybyPan,
-        });
+        post({ type: 'flyby', active: cruiseState.flybyActive, dist: cruiseState.flybyDist, pan: cruiseState.flybyPan });
       }
 
-      // Cruise HUD zone / grade / echo pills
       el.hudZone.textContent = cruiseState.zone;
       const gPct = cruiseState.grade * 100;
-      el.hudGrade.textContent = `${gPct >= 0 ? '+' : ''}${gPct.toFixed(1)}% grade`;
+      el.hudGrade.textContent = `${gPct >= 0 ? '+' : ''}${gPct.toFixed(1)}%`;
       el.hudGrade.className = 'hud-pill' + (gPct > 1.5 ? ' grade-up' : (gPct < -1.5 ? ' grade-down' : ''));
       if (cruiseState.flybyActive) {
         const extra = cruiseState.tunnel > 0.2 ? ` · echo ${Math.round(cruiseState.tunnel * 100)}%` : '';
         el.hudEcho.textContent = `flyby ${Math.round(cruiseState.flybyDist)}m${extra}`;
         el.hudEcho.className = 'hud-pill echo-active';
       } else if (cruiseState.tunnel > 0.2) {
-        el.hudEcho.textContent = `tunnel echo ${Math.round(cruiseState.tunnel * 100)}%`;
+        el.hudEcho.textContent = `tunnel ${Math.round(cruiseState.tunnel * 100)}%`;
         el.hudEcho.className = 'hud-pill echo-active';
       } else if (cruiseState.wall > 0.25) {
-        el.hudEcho.textContent = `wall slap ${Math.round(cruiseState.wall * 100)}%`;
+        el.hudEcho.textContent = `wall ${Math.round(cruiseState.wall * 100)}%`;
         el.hudEcho.className = 'hud-pill echo-active';
       } else {
         el.hudEcho.textContent = 'open air';
@@ -744,144 +791,98 @@
       }
     }
 
-    if (lastTelem && engines[currentEngine]) {
-      const t = lastTelem;
-      const spec = engines[currentEngine];
-      const rpm = t[0];
-      const throttle = t[1];
-      const brake = t[3];
-      const clutch = t[4];
-      const map = t[5];
-      const kmh = (mode === 'cruise' && cruiseState.reverse) ? cruiseState.reverseKmh : t[7];
-      const kw = t[8];
-      const nm = t[9];
-      const slip = t[10];
-      const g = t[11];
-      const gear = t[12];
-      const running = t[13] > 0.5;
-      const limiter = t[14] > 0.5;
-      const clutchSlip = t[16] > 0.5;
-      const tcCut = t[17] > 0.5;
-      const launch = t[18] > 0.5;
+    const v = computeTelemetryView();
+    const rpmTxt = Math.round(v.rpm).toString();
+    const gShown = Math.abs(v.g) < 0.005 ? 0 : v.g;
+    const gTxt = (gShown >= 0 ? '+' : '') + gShown.toFixed(2);
+    const mapTxt = v.map.toFixed(2);
 
-      const scale = spec.redline * 1.08;
-      const rpmPct = Math.max(0, Math.min(100, (rpm / scale) * 100));
-      const rpmTxt = Math.round(rpm).toLocaleString('en-US');
-      const gearTxt = spec.isProp ? 'PROP' : ((mode === 'cruise' && cruiseState.reverse) ? 'R' : (gear === 0 ? 'N' : String(Math.round(gear))));
-      const shiftNow = gear > 0 && gear < spec.gears && rpm > spec.redline * 0.93;
-      const gShown = Math.abs(g) < 0.005 ? 0 : g;
-      const gTxt = (gShown >= 0 ? '+' : '') + gShown.toFixed(2);
-      const mapTxt = (map * 1.013).toFixed(2);
+    // TUI flat bars
+    el.rpmVal.textContent = rpmTxt;
+    el.tachBar.style.width = v.rpmPct.toFixed(1) + '%';
+    el.tachBar.style.backgroundSize = `${Math.max(100, el.tachFill.clientWidth || 420)}px 100%`;
+    el.tachFill.setAttribute('aria-valuenow', String(Math.round(v.rpmPct)));
+    if (v.limiter) {
+      el.tachBadge.textContent = 'LIMIT'; el.tachBadge.className = 'tui-badge limit';
+      el.hudShift.textContent = 'LIMIT'; el.hudShift.className = 'chud-shift limit';
+    } else if (v.shiftNow) {
+      el.tachBadge.textContent = '▲ SHIFT'; el.tachBadge.className = 'tui-badge shift';
+      el.hudShift.textContent = '▲ SHIFT'; el.hudShift.className = 'chud-shift';
+    } else {
+      el.tachBadge.textContent = ''; el.tachBadge.className = 'tui-badge';
+      el.hudShift.textContent = '';
+    }
 
-      // Event text
-      let evtText = '';
-      let evtClass = 'status-event';
-      if (launch) { evtText = 'launch control: release brake'; }
-      else if (Math.abs(slip) > 0.3 && kmh > 1) { evtText = slip > 0 ? 'wheelspin' : 'wheels locking'; evtClass = 'status-event danger'; }
-      else if (tcCut) { evtText = 'traction control'; }
-      else if (clutchSlip) { evtText = 'clutch slipping'; evtClass = 'status-event muted'; }
+    el.gVal.textContent = gTxt;
+    const gNorm = Math.max(-1, Math.min(1, v.g / 1.6));
+    el.gPos.style.width = gNorm >= 0 ? (gNorm * 50).toFixed(1) + '%' : '0%';
+    el.gNeg.style.width = gNorm < 0 ? (-gNorm * 50).toFixed(1) + '%' : '0%';
+    if (v.g > peakPosG) { peakPosG = v.g; peakPosAt = now; }
+    else if (now - peakPosAt > 1200) peakPosG = Math.max(0, peakPosG - 0.015);
+    if (v.g < peakNegG) { peakNegG = v.g; peakNegAt = now; }
+    else if (now - peakNegAt > 1200) peakNegG = Math.min(0, peakNegG + 0.015);
+    el.gPeakPos.style.left = `calc(50% + ${(Math.min(1, peakPosG / 1.6) * 50).toFixed(1)}%)`;
+    el.gPeakPos.style.opacity = peakPosG > 0.06 ? '0.9' : '0';
+    el.gPeakNeg.style.left = `calc(50% - ${(Math.min(1, -peakNegG / 1.6) * 50).toFixed(1)}%)`;
+    el.gPeakNeg.style.opacity = peakNegG < -0.06 ? '0.9' : '0';
 
-      // Update TUI Bench readouts
-      el.rpmVal.textContent = rpmTxt;
-      el.tachBar.style.width = rpmPct.toFixed(1) + '%';
-      el.tachBar.style.backgroundSize = `${Math.max(100, el.tachFill.clientWidth || 400)}px 100%`;
-      el.tachFill.setAttribute('aria-valuenow', String(Math.round(rpmPct)));
-      if (limiter) {
-        el.tachBadge.textContent = 'LIMIT';
-        el.tachBadge.className = 'tach-badge mono limit';
-        el.hudShift.textContent = 'LIMIT';
-        el.hudShift.className = 'hud-shift limit';
-      } else if (shiftNow) {
-        el.tachBadge.textContent = '▲ SHIFT';
-        el.tachBadge.className = 'tach-badge mono shift';
-        el.hudShift.textContent = '▲ SHIFT';
-        el.hudShift.className = 'hud-shift';
+    el.barGas.style.width = (Math.max(0, Math.min(1, v.throttle)) * 100).toFixed(1) + '%';
+    el.barBrake.style.width = (Math.max(0, Math.min(1, v.brake)) * 100).toFixed(1) + '%';
+    el.barClutch.style.width = (Math.max(0, Math.min(1, 1 - v.clutch)) * 100).toFixed(1) + '%';
+
+    el.gearVal.textContent = v.gearTxt;
+    el.kmhVal.textContent = String(Math.round(v.kmh));
+    el.kwVal.textContent = String(Math.round(v.kw));
+    el.nmVal.textContent = String(Math.round(v.nm));
+    el.mapVal.textContent = mapTxt;
+
+    if (audioRunning && ctx && ctx.state === 'running') {
+      if (switching) {
+        el.statusEngine.textContent = 'switching engine...';
+        el.statusEngine.className = 'tui-state off';
       } else {
-        el.tachBadge.textContent = '';
-        el.tachBadge.className = 'tach-badge mono';
-        el.hudShift.textContent = '';
+        el.statusEngine.textContent = v.running ? 'engine running' : 'engine off (I/E to start)';
+        el.statusEngine.className = 'tui-state ' + (v.running ? 'running' : 'off');
       }
+    }
+    el.statusEvent.textContent = v.evtText;
+    el.statusEvent.className = v.evtClass;
+    el.statusNote.textContent = cpuLoad > 0.92 && now >= noteUntil
+      ? 'audio thread near limit'
+      : (now < noteUntil ? noteText : '');
 
-      el.gVal.textContent = gTxt;
-      const gNorm = Math.max(-1, Math.min(1, g / 1.6));
-      if (gNorm >= 0) {
-        el.gPos.style.width = (gNorm * 50).toFixed(1) + '%';
-        el.gNeg.style.width = '0%';
-      } else {
-        el.gNeg.style.width = (-gNorm * 50).toFixed(1) + '%';
-        el.gPos.style.width = '0%';
-      }
-      if (g > peakPosG) { peakPosG = g; peakPosAt = now; }
-      else if (now - peakPosAt > 1200) peakPosG = Math.max(0, peakPosG - 0.015);
-      if (g < peakNegG) { peakNegG = g; peakNegAt = now; }
-      else if (now - peakNegAt > 1200) peakNegG = Math.min(0, peakNegG + 0.015);
-      const pp = Math.min(1, peakPosG / 1.6) * 50;
-      const pn = Math.min(1, -peakNegG / 1.6) * 50;
-      el.gPeakPos.style.left = `calc(50% + ${pp.toFixed(1)}%)`;
-      el.gPeakPos.style.opacity = peakPosG > 0.06 ? '0.9' : '0';
-      el.gPeakNeg.style.left = `calc(50% - ${pn.toFixed(1)}%)`;
-      el.gPeakNeg.style.opacity = peakNegG < -0.06 ? '0.9' : '0';
-
-      el.gearVal.textContent = gearTxt;
-      el.kmhVal.textContent = String(Math.round(kmh));
-      el.kwVal.textContent = String(Math.round(kw));
-      el.nmVal.textContent = String(Math.round(nm));
-      el.mapVal.textContent = mapTxt;
-
-      const gasP = (Math.max(0, Math.min(1, throttle)) * 100).toFixed(1) + '%';
-      const brkP = (Math.max(0, Math.min(1, brake)) * 100).toFixed(1) + '%';
-      const cltP = (Math.max(0, Math.min(1, 1 - clutch)) * 100).toFixed(1) + '%';
-      el.barGas.style.width = gasP;
-      el.barBrake.style.width = brkP;
-      el.barClutch.style.width = cltP;
-
-      el.btnIgnition.classList.toggle('active', running);
-      el.cruiseIgn.classList.toggle('active', running);
-      if (ctx && ctx.state === 'running') {
-        el.statusEngine.textContent = running ? 'engine running' : 'engine off (I/E to start)';
-        el.statusEngine.className = 'status-text ' + (running ? 'running' : 'off');
-      }
-      el.statusEvent.textContent = evtText;
-      el.statusEvent.className = evtClass;
+    if (audioRunning) {
       const cpuPct = Math.round(cpuLoad * 100);
       const rateStr = (sampleRateShown / 1000).toFixed(sampleRateShown % 1000 ? 1 : 0) + ' kHz';
       el.statusCpu.textContent = `cpu ${cpuPct}%`;
       el.topCpu.textContent = `cpu ${cpuPct}% · ${rateStr}`;
-      el.statusNote.textContent = cpuLoad > 0.92 && now >= noteUntil
-        ? 'Audio thread near limit on this device'
-        : (now < noteUntil ? noteText : '');
-
-      // Update Cruise HUD readouts
-      el.hudRpm.textContent = rpmTxt;
-      el.hudTachBar.style.width = rpmPct.toFixed(1) + '%';
-      const hudTrackW = el.hudTachBar.parentElement ? el.hudTachBar.parentElement.clientWidth : 400;
-      el.hudTachBar.style.backgroundSize = `${Math.max(100, hudTrackW)}px 100%`;
-      el.hudGear.textContent = gearTxt;
-      el.hudKmh.textContent = String(Math.round(kmh));
-      el.hudMap.textContent = mapTxt;
-      el.hudG.textContent = gTxt;
-      el.hudEvent.textContent = evtText;
-      el.hudBarGas.style.width = gasP;
-      el.hudBarBrk.style.width = brkP;
-      el.hudBarClt.style.width = cltP;
-
-      if (mode === 'tui') drawScope();
-    } else if (now < noteUntil) {
-      el.statusNote.textContent = noteText;
     }
+
+    // Cruise slim HUD
+    el.hudRpm.textContent = rpmTxt;
+    el.hudTachBar.style.width = v.rpmPct.toFixed(1) + '%';
+    const trackW = el.hudTachBar.parentElement ? el.hudTachBar.parentElement.clientWidth : 400;
+    el.hudTachBar.style.backgroundSize = `${Math.max(100, trackW)}px 100%`;
+    el.hudGear.textContent = v.gearTxt;
+    el.hudKmh.textContent = String(Math.round(v.kmh));
+    el.hudMap.textContent = mapTxt;
+    el.hudG.textContent = gTxt;
+    el.hudEvent.textContent = v.evtText;
+    el.cruiseIgn.classList.toggle('active', v.running);
 
     requestAnimationFrame(renderFrame);
   }
 
   // Multi-touch pointer bindings
   function bindHold(button, set, options = {}) {
+    if (!button) return;
     const release = (ev) => {
       if (set.delete(ev.pointerId)) sendPedals();
     };
     button.addEventListener('pointerdown', (ev) => {
       ev.preventDefault();
       if (options.startAudio && !audioRunning && !starting) startAudio();
-      if (options.takeOver && autoDrive) { setAutoDrive(false); say('Auto-drive off, you have the pedals'); }
+      if (options.takeOver && autoDrive) { setAutoDrive(false); say('Auto-drive off'); }
       if (options.clearLatch && latched > 0) setLatch(0);
       try { button.setPointerCapture(ev.pointerId); } catch {}
       set.add(ev.pointerId);
@@ -894,107 +895,118 @@
 
   bindHold(el.pedalGas, ptrGas, { startAudio: true, takeOver: true, clearLatch: true });
   bindHold(el.cGas, ptrGas, { startAudio: true, takeOver: true, clearLatch: true });
+  bindHold(el.legGas, ptrGas, { startAudio: true, takeOver: true, clearLatch: true });
   bindHold(el.pedalBrake, ptrBrake, { startAudio: true, takeOver: true, clearLatch: true });
   bindHold(el.cBrake, ptrBrake, { startAudio: true, takeOver: true, clearLatch: true });
+  bindHold(el.legBrake, ptrBrake, { startAudio: true, takeOver: true, clearLatch: true });
   bindHold(el.pedalClutch, ptrClutch);
   bindHold(el.cClutch, ptrClutch);
+  bindHold(el.legClutch, ptrClutch);
   bindHold(el.btnSteerLeft, ptrSteerL);
   bindHold(el.btnSteerRight, ptrSteerR);
 
   const bindBlip = (btn) => {
+    if (!btn) return;
     btn.addEventListener('pointerdown', (ev) => {
       ev.preventDefault();
       if (!audioRunning && !starting) startAudio();
       if (autoDrive) setAutoDrive(false);
       blipUntil = performance.now() + 240;
       sendPedals();
+      blurFocus(btn);
     });
   };
   bindBlip(el.btnBlip);
   bindBlip(el.cBlip);
+  bindBlip(el.legBlip);
 
   const bindShift = (btn, dir) => {
+    if (!btn) return;
     btn.addEventListener('pointerdown', (ev) => {
       ev.preventDefault();
       if (!audioRunning && !starting) startAudio();
-      btn.classList.add('pressed');
       post({ type: 'shift', dir });
+      blurFocus(btn);
     });
-    const up = () => btn.classList.remove('pressed');
-    btn.addEventListener('pointerup', up);
-    btn.addEventListener('pointercancel', up);
   };
-  bindShift(el.btnShiftUp, 1);
   bindShift(el.cShiftUp, 1);
-  bindShift(el.btnShiftDown, -1);
   bindShift(el.cShiftDown, -1);
+  bindShift(el.legShiftUp, 1);
+  bindShift(el.legShiftDn, -1);
 
-  // Topbar & toolbar controls
-  el.btnModeTui.addEventListener('click', () => setMode('tui'));
-  el.btnModeCruise.addEventListener('click', () => setMode('cruise'));
-  el.btnAudio.addEventListener('click', startAudio);
-  el.btnPrev.addEventListener('click', () => selectEngine(currentEngine - 1));
-  el.btnNext.addEventListener('click', () => selectEngine(currentEngine + 1));
-  el.cruisePrev.addEventListener('click', () => selectEngine(currentEngine - 1));
-  el.cruiseNext.addEventListener('click', () => selectEngine(currentEngine + 1));
-  el.cruiseSelect.addEventListener('change', () => {
-    selectEngine(Number(el.cruiseSelect.value));
-    if (!audioRunning && !starting) startAudio();
+  // Mode, audio & drawer controls (all blur focus so driving keys keep working!)
+  el.btnModeTui.addEventListener('click', (ev) => { setMode('tui'); blurFocus(ev.currentTarget); });
+  el.btnModeCruise.addEventListener('click', (ev) => { setMode('cruise'); blurFocus(ev.currentTarget); });
+  el.legMode.addEventListener('click', (ev) => { setMode('cruise'); blurFocus(ev.currentTarget); });
+  el.btnAudio.addEventListener('click', (ev) => { startAudio(); blurFocus(ev.currentTarget); });
+
+  el.btnPrev.addEventListener('click', (ev) => { selectEngine(currentEngine - 1); blurFocus(ev.currentTarget); });
+  el.btnNext.addEventListener('click', (ev) => { selectEngine(currentEngine + 1); blurFocus(ev.currentTarget); });
+  el.cruisePrev.addEventListener('click', (ev) => { selectEngine(currentEngine - 1); blurFocus(ev.currentTarget); });
+  el.cruiseNext.addEventListener('click', (ev) => { selectEngine(currentEngine + 1); blurFocus(ev.currentTarget); });
+  el.cruiseEngineBtn.addEventListener('click', (ev) => {
+    ev.stopPropagation();
+    setDrawerOpen(!drawerOpen);
+  });
+  el.drawerClose.addEventListener('click', () => setDrawerOpen(false));
+  document.addEventListener('click', (ev) => {
+    if (drawerOpen && !el.cruiseDrawer.contains(ev.target) && !el.cruiseEngineBtn.contains(ev.target)) {
+      setDrawerOpen(false);
+    }
   });
 
-  el.btnVolDown.addEventListener('click', () => setVolume(volume - 0.1));
-  el.btnVolUp.addEventListener('click', () => setVolume(volume + 0.1));
-  el.volSlider.addEventListener('input', () => setVolume(Number(el.volSlider.value) / 100));
-
-  const toggleIgn = () => { if (!audioRunning && !starting) startAudio(); else post({ type: 'ignition' }); };
+  const toggleIgn = (ev) => {
+    if (!audioRunning && !starting) startAudio(); else post({ type: 'ignition' });
+    if (ev) blurFocus(ev.currentTarget);
+  };
   el.btnIgnition.addEventListener('click', toggleIgn);
   el.cruiseIgn.addEventListener('click', toggleIgn);
-  el.btnGearbox.addEventListener('click', () => setAutoGear(!autoGear));
-  el.cruiseGearbox.addEventListener('click', () => setAutoGear(!autoGear));
-  el.btnTraction.addEventListener('click', () => setTraction(!traction));
-  el.cruiseTraction.addEventListener('click', () => setTraction(!traction));
-  el.btnMic.addEventListener('click', cyclePerspective);
-  el.cruiseCam.addEventListener('click', cyclePerspective);
+  el.btnGearbox.addEventListener('click', (ev) => { setAutoGear(!autoGear); blurFocus(ev.currentTarget); });
+  el.btnGearboxLeg.addEventListener('click', (ev) => { setAutoGear(!autoGear); blurFocus(ev.currentTarget); });
+  el.cruiseGearbox.addEventListener('click', (ev) => { setAutoGear(!autoGear); blurFocus(ev.currentTarget); });
+  el.btnTraction.addEventListener('click', (ev) => { setTraction(!traction); blurFocus(ev.currentTarget); });
+  el.btnTractionLeg.addEventListener('click', (ev) => { setTraction(!traction); blurFocus(ev.currentTarget); });
+  el.cruiseTraction.addEventListener('click', (ev) => { setTraction(!traction); blurFocus(ev.currentTarget); });
+  el.btnMic.addEventListener('click', (ev) => { cyclePerspective(); blurFocus(ev.currentTarget); });
+  el.btnMicLeg.addEventListener('click', (ev) => { cyclePerspective(); blurFocus(ev.currentTarget); });
+  el.cruiseCam.addEventListener('click', (ev) => { cyclePerspective(); blurFocus(ev.currentTarget); });
+  el.btnVolDown.addEventListener('click', (ev) => { setVolume(volume - 0.1); blurFocus(ev.currentTarget); });
+  el.btnVolUp.addEventListener('click', (ev) => { setVolume(volume + 0.1); blurFocus(ev.currentTarget); });
 
-  const toggleAuto = () => {
+  const toggleAuto = (ev) => {
     setAutoDrive(!autoDrive);
     if (autoDrive && !audioRunning && !starting) startAudio();
+    if (ev) blurFocus(ev.currentTarget);
   };
   el.btnAuto.addEventListener('click', toggleAuto);
   el.cruiseAuto.addEventListener('click', toggleAuto);
-  el.btnRecord.addEventListener('click', toggleRecording);
-  el.cruiseRec.addEventListener('click', toggleRecording);
-  el.cruiseHudToggle.addEventListener('click', () => {
+  el.btnRecord.addEventListener('click', (ev) => { toggleRecording(); blurFocus(ev.currentTarget); });
+  el.cruiseRec.addEventListener('click', (ev) => { toggleRecording(); blurFocus(ev.currentTarget); });
+  el.cruiseHudToggle.addEventListener('click', (ev) => {
     hudVisible = !hudVisible;
     el.cruiseHud.classList.toggle('hidden-hud', !hudVisible);
     el.cruiseHudToggle.classList.toggle('active', hudVisible);
+    blurFocus(ev.currentTarget);
   });
-
-  el.latchSlider.addEventListener('input', () => {
-    if (!audioRunning && !starting) startAudio();
-    setLatch(Number(el.latchSlider.value) / 100);
+  el.cruiseDeckToggle.addEventListener('click', (ev) => {
+    deckVisible = !deckVisible;
+    applyDeckVisibility();
+    blurFocus(ev.currentTarget);
   });
-  for (const btn of presetBtns) {
-    btn.addEventListener('click', () => {
-      if (!audioRunning && !starting) startAudio();
-      setLatch(Number(btn.dataset.latch) / 100);
-    });
-  }
 
   // Unified conflict-free keyboard bindings
   window.addEventListener('keydown', (ev) => {
     const tag = ev.target && ev.target.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
 
+    if (ev.key === 'Escape' && drawerOpen) {
+      setDrawerOpen(false);
+      return;
+    }
     if (ev.key === 'Control' && !ev.repeat) {
-      plainCtrlDown = true;
-      ctrlUsedAsMod = false;
-      return;
+      plainCtrlDown = true; ctrlUsedAsMod = false; return;
     }
-    if (ev.ctrlKey) {
-      ctrlUsedAsMod = true;
-      return;
-    }
+    if (ev.ctrlKey) { ctrlUsedAsMod = true; return; }
     if (ev.metaKey || ev.altKey) return;
 
     const k = ev.key.toLowerCase();
@@ -1005,7 +1017,7 @@
     if (k === 'w' || k === 'arrowup') {
       if (!audioRunning && !starting) startAudio();
       if (!keyGas) {
-        if (autoDrive) { setAutoDrive(false); say('Auto-drive off, you have the pedals'); }
+        if (autoDrive) { setAutoDrive(false); say('Auto-drive off'); }
         if (latched > 0) setLatch(0);
         keyGas = true;
         sendPedals();
@@ -1015,27 +1027,16 @@
     if (k === 's' || k === 'arrowdown') {
       if (!audioRunning && !starting) startAudio();
       if (!keyBrake) {
-        if (autoDrive) { setAutoDrive(false); say('Auto-drive off, you have the pedals'); }
+        if (autoDrive) { setAutoDrive(false); say('Auto-drive off'); }
         if (latched > 0) setLatch(0);
         keyBrake = true;
         sendPedals();
       }
       return;
     }
-    if (k === 'a') {
-      keySteerL = true;
-      sendPedals();
-      return;
-    }
-    if (k === 'd') {
-      keySteerR = true;
-      sendPedals();
-      return;
-    }
-    if (k === 'v') {
-      if (!keyClutch) { keyClutch = true; sendPedals(); }
-      return;
-    }
+    if (k === 'a') { keySteerL = true; sendPedals(); return; }
+    if (k === 'd') { keySteerR = true; sendPedals(); return; }
+    if (k === 'v') { if (!keyClutch) { keyClutch = true; sendPedals(); } return; }
 
     if (ev.repeat && k !== '+' && k !== '=' && k !== '-') return;
 
@@ -1073,6 +1074,9 @@
       hudVisible = !hudVisible;
       el.cruiseHud.classList.toggle('hidden-hud', !hudVisible);
       el.cruiseHudToggle.classList.toggle('active', hudVisible);
+    } else if (k === 'k' && mode === 'cruise') {
+      deckVisible = !deckVisible;
+      applyDeckVisibility();
     } else if (k === '+' || k === '=') {
       setVolume(volume + 0.1);
     } else if (k === '-') {
@@ -1084,13 +1088,11 @@
 
   window.addEventListener('keyup', (ev) => {
     if (ev.key === 'Control') {
-      // Only trigger downshift on plain Control tap (never interferes with Ctrl+C/R/W/T)
       if (plainCtrlDown && !ctrlUsedAsMod) {
         if (!audioRunning && !starting) startAudio();
         post({ type: 'shift', dir: -1 });
       }
-      plainCtrlDown = false;
-      ctrlUsedAsMod = false;
+      plainCtrlDown = false; ctrlUsedAsMod = false;
       return;
     }
     const k = ev.key.toLowerCase();
@@ -1105,7 +1107,7 @@
     keyGas = keyBrake = keyClutch = keySteerL = keySteerR = false;
     ptrGas.clear(); ptrBrake.clear(); ptrClutch.clear();
     ptrSteerL.clear(); ptrSteerR.clear();
-    padSteer = 0; padGas = 0; padBrake = 0; padClutch = false;
+    padSteer = padGas = padBrake = 0; padClutch = false;
     sendPedals();
   };
   window.addEventListener('blur', releaseAll);
@@ -1113,7 +1115,7 @@
     if (document.hidden) releaseAll();
   });
 
-  drawScope();
+  applyDeckVisibility();
   preloadCatalog();
   requestAnimationFrame(renderFrame);
 })();

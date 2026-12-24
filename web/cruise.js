@@ -4,10 +4,10 @@
   const SEG_LEN = 10;          // metres per road segment
   const NUM_SEGS = 280;        // 2,800 m closed mountain-to-coast loop
   const TRACK_LEN = NUM_SEGS * SEG_LEN;
-  const ROAD_HALF = 7.2;       // 14.4 m wide asphalt (plenty of room to weave / hug walls)
-  const DRAW_SEGS = 135;       // ~1.35 km draw distance
-  const CAM_HEIGHT_CHASE = 2.05;
-  const CAM_HEIGHT_CABIN = 1.18;
+  const ROAD_HALF = 7.4;       // 14.8 m wide asphalt
+  const DRAW_SEGS = 140;       // 1.4 km draw distance
+  const CAM_HEIGHT_CHASE = 2.02;
+  const CAM_HEIGHT_CABIN = 1.24;
 
   const smoothstep = (t) => {
     const x = Math.max(0, Math.min(1, t));
@@ -18,52 +18,56 @@
     const segs = [];
     for (let i = 0; i < NUM_SEGS; i++) {
       const s = i * SEG_LEN;
-      let curve = 0;     // rad per 10m segment
-      let grade = 0;     // rise / run
+      let curve = 0;
+      let grade = 0;
       let tunnel = 0;
       let underpass = 0;
-      let wallL = 0;     // 0..1 proximity/height of wall on left
-      let wallR = 0;     // 0..1 proximity/height of wall on right
+      let wallL = 0;
+      let wallR = 0;
+      let guardrailL = false;
+      let guardrailR = false;
       let zone = 'Valley Straight';
       let coastal = 0;
 
       if (s < 400) {
         zone = 'Valley Straight';
-        curve = 0;
-        grade = 0;
       } else if (s < 960) {
         zone = 'Switchback Climb';
         const u = (s - 400) / 560;
         grade = 0.088 * Math.sin(u * Math.PI);
         curve = 0.048 * Math.sin(u * Math.PI * 3.0);
-        wallL = 0.45 * smoothstep(u * 2.5);
+        wallL = 0.52 * smoothstep(u * 2.5);
+        guardrailR = true;
       } else if (s < 1360) {
         zone = 'Granite Tunnel';
         const u = (s - 960) / 400;
         grade = 0.015 * Math.cos(u * Math.PI);
         curve = 0.018 * Math.sin(u * Math.PI * 1.5);
         tunnel = smoothstep(u / 0.08) * smoothstep((1 - u) / 0.08);
-        wallL = 0.8;
-        wallR = 0.8;
+        wallL = 0.85;
+        wallR = 0.85;
       } else if (s < 1900) {
         zone = 'Canyon Descent';
         const u = (s - 1360) / 540;
         grade = -0.095 * Math.sin(u * Math.PI);
         curve = -0.044 * Math.sin(u * Math.PI * 2.4);
-        wallL = 0.92 * smoothstep(u * 3.0) * smoothstep((1 - u) * 3.0);
-        wallR = 0.15;
+        wallL = 0.94 * smoothstep(u * 3.0) * smoothstep((1 - u) * 3.0);
+        wallR = 0.14;
+        guardrailR = true;
       } else if (s < 2340) {
         const u = (s - 1900) / 440;
         coastal = smoothstep(u * 3.0) * smoothstep((1 - u) * 2.5);
         curve = 0.036 * Math.sin(u * Math.PI * 2.0);
         grade = -0.012 * Math.sin(u * Math.PI * 2.0);
+        guardrailL = true;
+        guardrailR = true;
         if (s >= 2080 && s <= 2170) {
           zone = 'Coastal Underpass';
           const tu = (s - 2080) / 90;
           underpass = smoothstep(tu / 0.18) * smoothstep((1 - tu) / 0.18);
           tunnel = Math.max(tunnel, underpass * 0.88);
-          wallL = 0.75;
-          wallR = 0.75;
+          wallL = 0.78;
+          wallR = 0.78;
         } else {
           zone = 'Coastal Sweepers';
           wallR = 0.22;
@@ -72,10 +76,8 @@
         zone = 'Final Straight';
         const u = (s - 2340) / 460;
         curve = -0.008 * Math.sin(u * Math.PI);
-        grade = 0;
       }
 
-      // Deterministic props per segment
       const trees = [];
       const h1 = Math.sin(i * 12.9898) * 43758.5453;
       const r1 = h1 - Math.floor(h1);
@@ -83,28 +85,29 @@
       const r2 = h2 - Math.floor(h2);
 
       if (tunnel < 0.25) {
-        if (wallL < 0.55 && r1 > 0.36) {
-          trees.push({ side: -1, offset: ROAD_HALF + 3.8 + r2 * 9.5, scale: 0.75 + r1 * 0.85, kind: coastal > 0.4 ? 'palm' : 'pine' });
+        if (wallL < 0.55 && r1 > 0.34) {
+          trees.push({ side: -1, offset: ROAD_HALF + 3.6 + r2 * 10.5, scale: 0.78 + r1 * 0.9, kind: coastal > 0.4 ? 'palm' : 'pine' });
         }
-        if (coastal < 0.5 && wallR < 0.55 && r2 > 0.34) {
-          trees.push({ side: 1, offset: ROAD_HALF + 3.8 + r1 * 9.5, scale: 0.72 + r2 * 0.9, kind: 'pine' });
+        if (coastal < 0.55 && wallR < 0.55 && r2 > 0.32) {
+          trees.push({ side: 1, offset: ROAD_HALF + 3.6 + r1 * 10.5, scale: 0.75 + r2 * 0.92, kind: 'pine' });
         }
       }
 
-      const chevron = Math.abs(curve) > 0.032 && i % 4 === 0 ? (curve > 0 ? -1 : 1) : 0;
-      const lamp = (tunnel > 0.25 && i % 3 === 0) || (tunnel <= 0.25 && i % 8 === 0);
+      const chevron = Math.abs(curve) > 0.030 && i % 4 === 0 ? (curve > 0 ? -1 : 1) : 0;
+      const lamp = (tunnel > 0.25 && i % 3 === 0) || (tunnel <= 0.25 && i % 7 === 0);
       const gantry = i === 0;
       const portalStart = i === 96 || i === 208;
       const portalEnd = i === 135 || i === 216;
+      const marker = (i === 86 || i === 91 || i === 198 || i === 203) ? ((i === 86 || i === 198) ? '100m' : '50m') : '';
 
       segs.push({
-        i, s, curve, grade, tunnel, underpass, wallL, wallR, zone, coastal,
-        trees, chevron, lamp, gantry, portalStart, portalEnd,
-        x: 0, y: 0, z: 0, heading: 0,
+        i, s, curve, grade, tunnel, underpass, wallL, wallR, guardrailL, guardrailR,
+        zone, coastal, trees, chevron, lamp, gantry, portalStart, portalEnd, marker,
+        y: 0, mx: 0, mz: 0,
       });
     }
 
-    // Integrate elevation so loop closes cleanly at y = 0
+    // Close loop elevation smoothly at y = 0
     let y = 0;
     for (let i = 0; i < NUM_SEGS; i++) {
       segs[i].y = y;
@@ -118,7 +121,7 @@
       y += segs[i].grade * SEG_LEN;
     }
 
-    // Build closed 2D minimap shape from curvature (normalized softly so the loop closes)
+    // Close 2D minimap shape from curvature
     let mx = 0, mz = 0, ang = 0;
     const pts = [];
     for (let i = 0; i < NUM_SEGS; i++) {
@@ -127,7 +130,6 @@
       mx += Math.sin(ang) * SEG_LEN;
       mz += Math.cos(ang) * SEG_LEN;
     }
-    // Smoothly blend endpoints so radar loop visually closes seamlessly
     const ex = pts[NUM_SEGS - 1][0] - pts[0][0];
     const ez = pts[NUM_SEGS - 1][1] - pts[0][1];
     for (let i = 0; i < NUM_SEGS; i++) {
@@ -145,33 +147,43 @@
       this.ctx = canvas.getContext('2d');
       this.segs = buildTrack();
 
-      // Vehicle world position
-      this.trackPos = 60;         // metres along track (start straight)
-      this.laneX = 0;             // -1 (left shoulder) .. +1 (right shoulder)
-      this.steer = 0;             // smoothed steering input -1..1
-      this.speed = 0;             // m/s (forward from engine, negative in reverse)
+      this.trackPos = 60;
+      this.laneX = 0;
+      this.camLagX = 0;
+      this.steer = 0;
+      this.speed = 0;
       this.reverse = false;
+      this.reverseHold = 0;
       this.reverseSpeed = 0;
       this.roll = 0;
       this.pitch = 0;
-      this.lastCamMode = 0;       // 0 = Chase, 1 = Cabin, 2 = Flyby
       this.camMode = 0;
+      this.lastCamMode = 0;
 
       // Roadside flyby camera anchor
       this.flybyPos = 185;
-      this.flybySide = 1;         // +1 right shoulder, -1 left shoulder
-      this.flybyDist = 12;
+      this.flybySide = 1;
+      this.flybyDist = 14;
       this.flybyPan = 0;
+      this.flybyRel = 90;
+      this.flybyLat = 8;
 
-      // Particle pool for tire smoke / exhaust pop sparks
+      // Visual juice pools
       this.smoke = [];
+      this.streaks = [];
+      for (let i = 0; i < 20; i++) {
+        this.streaks.push({ a: Math.random() * Math.PI * 2, r: 0.28 + Math.random() * 0.55, s: 0.5 + Math.random() * 0.8 });
+      }
       this.flame = 0;
-      this.lastTime = performance.now();
+      this.shake = 0;
       this.lastZone = 'Valley Straight';
       this.wallMix = 0;
       this.tunnelMix = 0;
       this.grade = 0;
       this.offTrack = false;
+      this.mapBounds = null;
+      this.portalFlash = 0;
+      this.prevTunnel = 0;
     }
 
     getSeg(pos) {
@@ -199,59 +211,67 @@
         wallR: a.wallR + (b.wallR - a.wallR) * t,
         coastal: a.coastal + (b.coastal - a.coastal) * t,
         zone: a.zone,
-        t,
       };
     }
 
     setCameraMode(mode) {
       this.camMode = ((mode % 3) + 3) % 3;
       if (this.camMode === 2 && this.lastCamMode !== 2) {
-        this.flybyPos = this.trackPos + Math.max(48, Math.abs(this.speed) * 2.4);
+        this.flybyPos = (this.trackPos + Math.max(55, Math.abs(this.speed) * 2.3)) % TRACK_LEN;
         this.flybySide = this.laneX > 0.15 ? -1 : 1;
       }
       this.lastCamMode = this.camMode;
     }
 
-    reset() {
-      this.trackPos = 60;
-      this.laneX = 0;
-      this.steer = 0;
+    // Explicit clean reset on engine swap — prevents phantom R flashes or stale momentum
+    resetDriveState() {
       this.reverse = false;
+      this.reverseHold = 0;
       this.reverseSpeed = 0;
+      this.speed = 0;
+      this.roll = 0;
+      this.pitch = 0;
+      this.flame = 0;
+      this.shake = 0;
       this.smoke.length = 0;
     }
 
     step(dt, input, telem) {
       const clampedDt = Math.min(0.05, Math.max(0.001, dt));
-      const kmh = telem ? telem[7] : 0;
-      const g = telem ? telem[11] : 0;
-      const slip = telem ? telem[10] : 0;
-      const limiter = telem ? telem[14] > 0.5 : false;
-      const throttle = telem ? telem[1] : 0;
-      const brake = telem ? telem[3] : 0;
-      const rpm = telem ? telem[0] : 0;
-      const running = telem ? telem[13] > 0.5 : false;
+      const switching = !!input.switching;
+      const kmh = (!switching && telem) ? telem[7] : 0;
+      const g = (!switching && telem) ? telem[11] : 0;
+      const slip = (!switching && telem) ? telem[10] : 0;
+      const limiter = (!switching && telem) ? telem[14] > 0.5 : false;
+      const throttle = (!switching && telem) ? telem[1] : 0;
+      const brake = (!switching && telem) ? telem[3] : 0;
+      const rpm = (!switching && telem) ? telem[0] : 0;
+      const running = (!switching && telem) ? telem[13] > 0.5 : false;
 
-      // Reverse handling when stopped and holding brake/reverse in Cruise mode
-      if (running && input.brakeHeld && kmh < 1.2 && !input.gasHeld) {
-        this.reverse = true;
-      } else if (input.gasHeld || kmh > 2.0 || !running) {
-        this.reverse = false;
+      // Clean reverse engagement: requires 0.35s hold while genuinely stopped (no phantom R)
+      if (!switching && running && input.brakeHeld && kmh < 0.8 && !input.gasHeld) {
+        this.reverseHold += clampedDt;
+        if (this.reverseHold >= 0.35) this.reverse = true;
+      } else {
+        this.reverseHold = 0;
+        if (switching || !running || input.gasHeld || kmh > 1.8) {
+          this.reverse = false;
+        }
       }
+
       if (this.reverse) {
-        this.reverseSpeed = Math.min(6.8, this.reverseSpeed + clampedDt * 5.2);
+        this.reverseSpeed = Math.min(7.2, this.reverseSpeed + clampedDt * 5.2);
         this.speed = -this.reverseSpeed;
       } else {
-        this.reverseSpeed = Math.max(0, this.reverseSpeed - clampedDt * 12.0);
+        this.reverseSpeed = Math.max(0, this.reverseSpeed - clampedDt * 14.0);
         this.speed = kmh / 3.6;
       }
 
-      // Smooth steering input
-      const steerRate = input.steer !== 0 ? 7.5 : 8.5;
+      // Smooth steering + subtle camera lag for weighty feel
+      const steerRate = input.steer !== 0 ? 7.8 : 9.0;
       this.steer += (input.steer - this.steer) * Math.min(1, clampedDt * steerRate);
 
       const cur = this.getInterp(this.trackPos);
-      // Natural lateral drift from cornering + player steering authority
       const speedFactor = Math.min(1, Math.abs(this.speed) / 9.0);
       const steerSign = this.speed >= -0.2 ? 1 : -1;
       const cornerPush = cur.curve * Math.abs(this.speed) * this.speed * 0.011;
@@ -259,47 +279,57 @@
 
       // Soft guardrail / rumble shoulder bounce at edges
       this.offTrack = Math.abs(this.laneX) > 0.86;
-      if (this.laneX > 1.04) { this.laneX = 1.04; this.steer = Math.min(0, this.steer); }
-      if (this.laneX < -1.04) { this.laneX = -1.04; this.steer = Math.max(0, this.steer); }
+      if (this.laneX > 1.02) { this.laneX = 1.02; this.steer = Math.min(0, this.steer); }
+      if (this.laneX < -1.02) { this.laneX = -1.02; this.steer = Math.max(0, this.steer); }
+      this.camLagX += (this.laneX - this.camLagX) * Math.min(1, clampedDt * 6.5);
 
-      // Advance along track loop
       this.trackPos = ((this.trackPos + this.speed * clampedDt) % TRACK_LEN + TRACK_LEN) % TRACK_LEN;
 
-      // Re-sample world acoustics after moving
       const info = this.getInterp(this.trackPos);
       this.grade = info.grade;
       this.tunnelMix = info.tunnel;
       this.lastZone = info.zone;
 
-      // Wall reflections increase as you hug the rock cliff or tunnel side walls
+      // Portal light adaptation flash on tunnel entry/exit
+      if (Math.abs(info.tunnel - this.prevTunnel) > 0.04) {
+        this.portalFlash = Math.min(1, this.portalFlash + Math.abs(info.tunnel - this.prevTunnel) * 2.2);
+      } else {
+        this.portalFlash = Math.max(0, this.portalFlash - clampedDt * 2.4);
+      }
+      this.prevTunnel = info.tunnel;
+
       const leftHug = Math.max(0, (-this.laneX + 0.1) * 0.9);
       const rightHug = Math.max(0, (this.laneX + 0.1) * 0.9);
-      const baseWall = Math.max(info.wallL * leftHug, info.wallR * rightHug, info.tunnel * 0.65);
-      this.wallMix = Math.max(0, Math.min(1, baseWall));
+      this.wallMix = Math.max(0, Math.min(1, Math.max(info.wallL * leftHug, info.wallR * rightHug, info.tunnel * 0.65)));
 
-      // Car body dynamics
-      const wantRoll = this.steer * speedFactor * 0.09 - cornerPush * 0.04;
-      const wantPitch = Math.max(-0.08, Math.min(0.08, -g * 0.032));
+      // Chassis dynamics + redline/rumble shake
+      const wantRoll = this.steer * speedFactor * 0.095 - cornerPush * 0.04;
+      const wantPitch = Math.max(-0.085, Math.min(0.085, -g * 0.036));
       this.roll += (wantRoll - this.roll) * Math.min(1, clampedDt * 9);
       this.pitch += (wantPitch - this.pitch) * Math.min(1, clampedDt * 8);
 
-      // Overrun / limiter exhaust flame cue
-      if (limiter || (running && rpm > 4200 && throttle < 0.08 && Math.random() < 0.14)) {
-        this.flame = Math.min(1, this.flame + 0.55);
+      const speedShake = Math.max(0, (kmh - 140) / 360) * 0.55;
+      const limiterShake = limiter ? 1.1 : 0;
+      const rumbleShake = (this.offTrack && Math.abs(this.speed) > 3) ? 1.45 : 0;
+      this.shake += (Math.min(2.2, speedShake + limiterShake + rumbleShake) - this.shake) * Math.min(1, clampedDt * 12);
+
+      // Overrun / limiter exhaust backfire flames
+      if (limiter || (running && rpm > 4200 && throttle < 0.08 && Math.random() < 0.16)) {
+        this.flame = Math.min(1, this.flame + 0.62);
       } else {
         this.flame = Math.max(0, this.flame - clampedDt * 6.5);
       }
 
-      // Tire smoke puffs on wheelspin / hard braking / rumble strip
+      // Tire smoke puffs
       if ((Math.abs(slip) > 0.28 || (brake > 0.5 && kmh > 35) || this.offTrack) && Math.abs(this.speed) > 4) {
-        if (this.smoke.length < 36) {
+        if (this.smoke.length < 40) {
           this.smoke.push({
-            x: (Math.random() - 0.5) * 1.4,
+            x: (Math.random() - 0.5) * 1.45,
             y: 0,
             life: 1,
             size: 10 + Math.random() * 14,
-            vx: (Math.random() - 0.5) * 18,
-            vy: -16 - Math.random() * 20,
+            vx: (Math.random() - 0.5) * 20,
+            vy: -16 - Math.random() * 22,
           });
         }
       }
@@ -308,25 +338,23 @@
         p.life -= clampedDt * 2.2;
         p.x += p.vx * clampedDt;
         p.y += p.vy * clampedDt;
-        p.size += clampedDt * 28;
+        p.size += clampedDt * 30;
         if (p.life <= 0) this.smoke.splice(i, 1);
       }
 
-      // Roadside Flyby camera tracking & Doppler parameters
+      // Roadside Flyby camera tracking
       if (this.camMode === 2) {
         let rel = this.flybyPos - this.trackPos;
         if (rel < -TRACK_LEN / 2) rel += TRACK_LEN;
         if (rel > TRACK_LEN / 2) rel -= TRACK_LEN;
-        // Once the car is well past the camera, jump camera ahead down the road
-        if (rel < -58 || rel > 190) {
-          this.flybyPos = (this.trackPos + Math.max(70, Math.min(150, Math.abs(this.speed) * 2.8 + 45))) % TRACK_LEN;
+        if (rel < -54 || rel > 175) {
+          this.flybyPos = (this.trackPos + Math.max(66, Math.min(138, Math.abs(this.speed) * 2.6 + 44))) % TRACK_LEN;
           this.flybySide = -this.flybySide;
           rel = this.flybyPos - this.trackPos;
           if (rel < -TRACK_LEN / 2) rel += TRACK_LEN;
         }
-        const latOffset = this.flybySide * (ROAD_HALF + 3.2) - this.laneX * (ROAD_HALF * 0.82);
-        this.flybyDist = Math.max(3.2, Math.hypot(rel, latOffset));
-        // Smooth stereo pan sweeping from one side to the other as the car crosses z = 0
+        const latOffset = this.flybySide * (ROAD_HALF + 3.4) - this.laneX * (ROAD_HALF * 0.78);
+        this.flybyDist = Math.max(3.6, Math.hypot(rel, latOffset));
         this.flybyPan = Math.max(-0.85, Math.min(0.85, -rel / (this.flybyDist + 4.0) * (this.flybySide > 0 ? 1 : -1)));
         this.flybyRel = rel;
         this.flybyLat = latOffset;
@@ -345,7 +373,7 @@
       };
     }
 
-    draw(telem) {
+    draw(telem, switching = false) {
       const canvas = this.canvas;
       const dpr = Math.min(2, window.devicePixelRatio || 1);
       const rect = canvas.getBoundingClientRect();
@@ -360,16 +388,27 @@
       ctx.clearRect(0, 0, w, h);
 
       const info = this.getInterp(this.trackPos);
-      const kmh = telem ? telem[7] : 0;
-      const brake = telem ? telem[3] : 0;
-      const rpm = telem ? telem[0] : 0;
-      const slip = telem ? telem[10] : 0;
-      const running = telem ? telem[13] > 0.5 : false;
+      const kmh = (!switching && telem) ? (this.reverse ? Math.abs(this.speed * 3.6) : telem[7]) : 0;
+      const brake = (!switching && telem) ? telem[3] : 0;
+      const rpm = (!switching && telem) ? telem[0] : 0;
+      const slip = (!switching && telem) ? telem[10] : 0;
+      const running = (!switching && telem) ? telem[13] > 0.5 : false;
+
+      // Apply subtle camera shake
+      if (this.shake > 0.05) {
+        ctx.translate((Math.random() - 0.5) * this.shake * 2.4 * dpr, (Math.random() - 0.5) * this.shake * 1.8 * dpr);
+      }
 
       if (this.camMode === 2) {
-        this.drawFlybyScene(ctx, w, h, dpr, info, kmh, brake, slip, running);
+        this.drawFlybyScene(ctx, w, h, dpr, info, kmh, brake, running);
       } else {
         this.drawRoadScene(ctx, w, h, dpr, info, kmh, brake, rpm, slip, running);
+      }
+
+      // Tunnel entry/exit brief exposure bloom
+      if (this.portalFlash > 0.04) {
+        ctx.fillStyle = `rgba(255, 224, 170, ${this.portalFlash * 0.16})`;
+        ctx.fillRect(0, 0, w, h);
       }
 
       this.drawMinimap(ctx, w, h, dpr);
@@ -377,100 +416,103 @@
     }
 
     drawSky(ctx, w, h, horizonY, tunnelDark, coastal) {
-      const skyGrad = ctx.createLinearGradient(0, 0, 0, horizonY + 12);
-      const d = tunnelDark * 0.72;
+      const skyGrad = ctx.createLinearGradient(0, 0, 0, horizonY + 14);
+      const d = tunnelDark * 0.78;
       const mix = (a, b) => Math.round(a * (1 - d) + b * d);
-      skyGrad.addColorStop(0, `rgb(${mix(12, 8)}, ${mix(20, 10)}, ${mix(34, 14)})`);
-      skyGrad.addColorStop(0.55, `rgb(${mix(28, 14)}, ${mix(46, 17)}, ${mix(66, 22)})`);
-      skyGrad.addColorStop(0.86, `rgb(${mix(72 + Math.round(coastal * 12), 18)}, ${mix(86 + Math.round(coastal * 16), 21)}, ${mix(96 + Math.round(coastal * 18), 26)})`);
-      skyGrad.addColorStop(1, `rgb(${mix(154, 24)}, ${mix(126, 24)}, ${mix(98, 28)})`);
+      skyGrad.addColorStop(0, `rgb(${mix(11, 7)}, ${mix(20, 9)}, ${mix(38, 12)})`);
+      skyGrad.addColorStop(0.5, `rgb(${mix(29, 12)}, ${mix(50, 15)}, ${mix(78, 20)})`);
+      skyGrad.addColorStop(0.84, `rgb(${mix(88 + Math.round(coastal * 10), 17)}, ${mix(96 + Math.round(coastal * 14), 19)}, ${mix(108 + Math.round(coastal * 18), 24)})`);
+      skyGrad.addColorStop(1, `rgb(${mix(196, 26)}, ${mix(144, 24)}, ${mix(102, 26)})`);
       ctx.fillStyle = skyGrad;
       ctx.fillRect(0, 0, w, Math.max(0, horizonY + 4));
 
-      // Subtle low warm sun glow on horizon
-      if (tunnelDark < 0.75) {
-        const sunX = w * 0.72 - this.trackPos * 0.04 % (w * 0.4);
-        const sunGrad = ctx.createRadialGradient(sunX, horizonY - h * 0.05, 2, sunX, horizonY - h * 0.05, h * 0.34);
-        sunGrad.addColorStop(0, `rgba(255, 214, 152, ${(1 - tunnelDark) * 0.38})`);
-        sunGrad.addColorStop(0.35, `rgba(245, 166, 82, ${(1 - tunnelDark) * 0.14})`);
+      // Warm horizon sun & atmospheric glow
+      if (tunnelDark < 0.78) {
+        const sunX = w * 0.70 - ((this.trackPos * 0.03) % (w * 0.35));
+        const sunY = horizonY - h * 0.045;
+        const sunGrad = ctx.createRadialGradient(sunX, sunY, 2, sunX, sunY, h * 0.38);
+        sunGrad.addColorStop(0, `rgba(255, 232, 184, ${(1 - tunnelDark) * 0.52})`);
+        sunGrad.addColorStop(0.22, `rgba(255, 182, 104, ${(1 - tunnelDark) * 0.24})`);
         sunGrad.addColorStop(1, 'rgba(245, 166, 82, 0)');
         ctx.fillStyle = sunGrad;
-        ctx.fillRect(0, 0, w, horizonY + 40);
+        ctx.fillRect(0, 0, w, horizonY + 30);
+
+        // Soft cloud bands
+        ctx.fillStyle = `rgba(255, 214, 174, ${(1 - tunnelDark) * 0.09})`;
+        for (let i = 0; i < 4; i++) {
+          const cx = ((w * (0.2 + i * 0.28) - this.trackPos * (0.01 + i * 0.004)) % (w * 1.4) + w * 1.4) % (w * 1.4) - w * 0.2;
+          const cy = horizonY * (0.34 + i * 0.14);
+          ctx.beginPath();
+          ctx.ellipse(cx, cy, w * (0.14 + (i % 2) * 0.06), h * 0.018, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
       }
 
-      // Layered mountain silhouettes
+      // 3-layer hazy mountain silhouettes
       const drawRidge = (color, amp, freq, phase, baseDrop) => {
         ctx.fillStyle = color;
         ctx.beginPath();
-        ctx.moveTo(0, horizonY + 8);
-        const steps = 42;
+        ctx.moveTo(0, horizonY + 10);
+        const steps = 48;
         for (let i = 0; i <= steps; i++) {
           const u = i / steps;
           const x = u * w;
-          const n = Math.sin(u * freq + phase) * 0.55 + Math.sin(u * freq * 2.13 + phase * 1.7) * 0.3 + Math.cos(u * freq * 0.57 + phase * 0.6) * 0.25;
-          const y = horizonY + baseDrop - (n * 0.5 + 0.5) * amp;
-          ctx.lineTo(x, y);
+          const n = Math.sin(u * freq + phase) * 0.52 + Math.sin(u * freq * 2.2 + phase * 1.7) * 0.30 + Math.cos(u * freq * 0.55 + phase * 0.5) * 0.22;
+          ctx.lineTo(x, horizonY + baseDrop - (n * 0.5 + 0.5) * amp);
         }
-        ctx.lineTo(w, horizonY + 12);
+        ctx.lineTo(w, horizonY + 14);
         ctx.closePath();
         ctx.fill();
       };
       const shift = this.trackPos * 0.0022;
-      drawRidge(tunnelDark > 0.6 ? '#121519' : '#24303e', h * 0.13, 5.2, shift * 0.6, 2);
-      drawRidge(tunnelDark > 0.6 ? '#0d1014' : '#18212b', h * 0.085, 7.6, shift * 1.3 + 1.9, 6);
+      drawRidge(tunnelDark > 0.6 ? '#14171c' : '#2a384a', h * 0.15, 4.8, shift * 0.45, 2);
+      drawRidge(tunnelDark > 0.6 ? '#101317' : '#202c3a', h * 0.105, 6.9, shift * 0.95 + 1.5, 4);
+      drawRidge(tunnelDark > 0.6 ? '#0c0f12' : '#161f29', h * 0.068, 9.2, shift * 1.5 + 3.1, 7);
 
-      // Ground / valley / coastal ocean fill beneath horizon
+      // Ground / coastal ocean fill beneath horizon
       const gGrad = ctx.createLinearGradient(0, horizonY, 0, h);
-      if (coastal > 0.35 && tunnelDark < 0.5) {
-        gGrad.addColorStop(0, '#1e394e');
-        gGrad.addColorStop(0.3, '#17272e');
-        gGrad.addColorStop(1, '#12171b');
+      if (coastal > 0.32 && tunnelDark < 0.5) {
+        gGrad.addColorStop(0, '#1f445c');
+        gGrad.addColorStop(0.28, '#17303c');
+        gGrad.addColorStop(1, '#10171b');
       } else {
-        gGrad.addColorStop(0, tunnelDark > 0.5 ? '#101316' : '#1d2922');
-        gGrad.addColorStop(0.35, tunnelDark > 0.5 ? '#0d1013' : '#152019');
-        gGrad.addColorStop(1, '#0e1215');
+        gGrad.addColorStop(0, tunnelDark > 0.5 ? '#101316' : '#1c2b21');
+        gGrad.addColorStop(0.32, tunnelDark > 0.5 ? '#0c0f12' : '#142018');
+        gGrad.addColorStop(1, '#0c1012');
       }
       ctx.fillStyle = gGrad;
       ctx.fillRect(0, horizonY, w, h - horizonY);
     }
 
     drawRoadScene(ctx, w, h, dpr, info, kmh, brake, rpm, slip, running) {
-      const fovBoost = Math.min(0.14, Math.max(0, (kmh - 60) / 1400));
-      const focal = (this.camMode === 1 ? 0.86 : 0.78 - fovBoost) * w;
+      const fovBoost = Math.min(0.18, Math.max(0, (kmh - 50) / 1100));
+      const focal = (this.camMode === 1 ? 0.88 : 0.78 - fovBoost) * w;
       const camH = this.camMode === 1 ? CAM_HEIGHT_CABIN : CAM_HEIGHT_CHASE;
-      const horizonY = h * (0.43 + info.grade * 0.52 + this.pitch * 0.45);
+      const horizonY = h * (this.camMode === 1 ? (0.40 + info.grade * 0.45 + this.pitch * 0.38) : (0.43 + info.grade * 0.52 + this.pitch * 0.48));
       const baseSeg = Math.floor(this.trackPos / SEG_LEN) % NUM_SEGS;
-      const baseOffset = (this.trackPos % SEG_LEN);
-      const camX = this.laneX * (ROAD_HALF * 0.86);
+      const baseOffset = this.trackPos % SEG_LEN;
+      const camX = (this.camLagX * 0.8 + this.laneX * 0.2) * (ROAD_HALF * 0.86);
       const camY = info.y + camH;
 
       this.drawSky(ctx, w, h, horizonY, info.tunnel, info.coastal);
 
-      // Project visible road segments forward
       const projected = [];
       let cx = 0;
       let dx = 0;
-      let maxY = h;
       const camTilt = this.roll * w * 0.14;
 
       for (let n = 0; n < DRAW_SEGS; n++) {
         const seg = this.segs[(baseSeg + n) % NUM_SEGS];
-        const z = (n * SEG_LEN - baseOffset) + (this.camMode === 1 ? 2.2 : 5.8);
+        const z = (n * SEG_LEN - baseOffset) + (this.camMode === 1 ? 2.1 : 5.6);
         if (z <= 1.2) continue;
-
-        const xRel = cx - camX;
-        const yRel = seg.y - camY;
         const scale = focal / z;
-        const sx = w * 0.5 + xRel * scale + camTilt * (1 - Math.min(1, z / 300));
-        const sy = horizonY - yRel * scale;
-        const rw = ROAD_HALF * scale;
-
-        projected.push({ seg, z, sx, sy, rw, scale, n });
+        const sx = w * 0.5 + (cx - camX) * scale + camTilt * (1 - Math.min(1, z / 280));
+        const sy = horizonY - (seg.y - camY) * scale;
+        projected.push({ seg, z, sx, sy, rw: ROAD_HALF * scale, scale });
         cx += dx;
         dx += seg.curve * SEG_LEN * 0.19;
       }
 
-      // Draw far-to-near for proper occlusion
       for (let k = projected.length - 1; k >= 1; k--) {
         const p1 = projected[k];
         const p0 = projected[k - 1];
@@ -480,116 +522,139 @@
         const fog = Math.min(1, p0.z / (DRAW_SEGS * SEG_LEN));
         const stripe = Math.floor(s.i / 2) % 2 === 0;
 
-        // Road shoulder / terrain band
         if (p0.sy > p1.sy) {
-          const grassCol = s.tunnel > 0.35
-            ? '#131619'
-            : (s.coastal > 0.45 ? (stripe ? '#1d313d' : '#182934') : (stripe ? '#1a271f' : '#16221b'));
-          ctx.fillStyle = grassCol;
+          ctx.fillStyle = s.tunnel > 0.35
+            ? '#121518'
+            : (s.coastal > 0.45 ? (stripe ? '#1d3644' : '#182c38') : (stripe ? '#1b2b20' : '#152319'));
           ctx.fillRect(0, p1.sy, w, p0.sy - p1.sy + 1);
         }
 
-        // Left cliff wall / canyon rock
+        // Canyon / hillside rock wall on left
         if (s.wallL > 0.2 && s.tunnel < 0.4) {
-          const wh0 = p0.rw * (0.45 + s.wallL * 1.4);
-          const wh1 = p1.rw * (0.45 + s.wallL * 1.4);
-          ctx.fillStyle = stripe ? '#403833' : '#352f2b';
-          ctx.beginPath();
-          ctx.moveTo(p0.sx - p0.rw * 1.15, p0.sy);
-          ctx.lineTo(p0.sx - p0.rw * 1.15, p0.sy - wh0);
-          ctx.lineTo(p1.sx - p1.rw * 1.15, p1.sy - wh1);
-          ctx.lineTo(p1.sx - p1.rw * 1.15, p1.sy);
-          ctx.closePath();
-          ctx.fill();
+          const wh0 = p0.rw * (0.48 + s.wallL * 1.48);
+          const wh1 = p1.rw * (0.48 + s.wallL * 1.48);
+          ctx.fillStyle = stripe ? '#4a3d36' : '#3d332d';
+          this.quad(ctx, p0.sx - p0.rw * 1.15, p0.sy, p0.sx - p0.rw * 1.15, p0.sy - wh0, p1.sx - p1.rw * 1.15, p1.sy - wh1, p1.sx - p1.rw * 1.15, p1.sy, stripe ? '#4a3d36' : '#3d332d');
         }
 
-        // Asphalt surface
+        // Asphalt surface with stronger speed-contrast banding
         const asphalt = s.tunnel > 0.25
-          ? (stripe ? '#22262b' : '#1d2126')
-          : (stripe ? '#282d33' : '#23282e');
+          ? (stripe ? '#252a30' : '#1e2228')
+          : (stripe ? '#2c323a' : '#232830');
         this.quad(ctx, p0.sx - p0.rw, p0.sy, p0.sx + p0.rw, p0.sy, p1.sx + p1.rw, p1.sy, p1.sx - p1.rw, p1.sy, asphalt);
 
-        // Rumble curbs
-        const curbCol = stripe ? '#c63b3b' : '#d5dce2';
-        this.quad(ctx, p0.sx - p0.rw * 1.07, p0.sy, p0.sx - p0.rw * 0.99, p0.sy, p1.sx - p1.rw * 0.99, p1.sy, p1.sx - p1.rw * 1.07, p1.sy, curbCol);
-        this.quad(ctx, p0.sx + p0.rw * 0.99, p0.sy, p0.sx + p0.rw * 1.07, p0.sy, p1.sx + p1.rw * 1.07, p1.sy, p1.sx + p1.rw * 0.99, p1.sy, curbCol);
+        // Crisp white edge lines
+        this.quad(ctx, p0.sx - p0.rw * 0.96, p0.sy, p0.sx - p0.rw * 0.91, p0.sy, p1.sx - p1.rw * 0.91, p1.sy, p1.sx - p1.rw * 0.96, p1.sy, 'rgba(232, 238, 244, 0.85)');
+        this.quad(ctx, p0.sx + p0.rw * 0.91, p0.sy, p0.sx + p0.rw * 0.96, p0.sy, p1.sx + p1.rw * 0.96, p1.sy, p1.sx + p1.rw * 0.91, p1.sy, 'rgba(232, 238, 244, 0.85)');
 
-        // Lane dashes
+        // Racing rumble curbs
+        const curbCol = stripe ? '#d13d3d' : '#dfe5eb';
+        this.quad(ctx, p0.sx - p0.rw * 1.07, p0.sy, p0.sx - p0.rw * 0.98, p0.sy, p1.sx - p1.rw * 0.98, p1.sy, p1.sx - p1.rw * 1.07, p1.sy, curbCol);
+        this.quad(ctx, p0.sx + p0.rw * 0.98, p0.sy, p0.sx + p0.rw * 1.07, p0.sy, p1.sx + p1.rw * 1.07, p1.sy, p1.sx + p1.rw * 0.98, p1.sy, curbCol);
+
+        // Center dashed line
         if (stripe) {
-          this.quad(ctx, p0.sx - p0.rw * 0.028, p0.sy, p0.sx + p0.rw * 0.028, p0.sy, p1.sx + p1.rw * 0.028, p1.sy, p1.sx - p1.rw * 0.028, p1.sy, '#d9e0e6');
+          this.quad(ctx, p0.sx - p0.rw * 0.032, p0.sy, p0.sx + p0.rw * 0.032, p0.sy, p1.sx + p1.rw * 0.032, p1.sy, p1.sx - p1.rw * 0.032, p1.sy, '#e4ebf2');
         }
 
-        // Tunnel warm sodium floor reflection
-        if (s.tunnel > 0.3 && s.i % 3 === 0) {
-          const glow = Math.max(0.08, (1 - fog) * 0.22);
-          ctx.fillStyle = `rgba(255, 188, 92, ${glow})`;
-          this.quad(ctx, p0.sx - p0.rw * 0.85, p0.sy, p0.sx + p0.rw * 0.85, p0.sy, p1.sx + p1.rw * 0.85, p1.sy, p1.sx - p1.rw * 0.85, p1.sy, `rgba(255, 188, 92, ${glow})`);
-        }
-
-        // Tunnel walls & concrete roof arch
-        if (s.tunnel > 0.18) {
-          const th0 = p0.rw * (s.underpass > 0.2 ? 0.92 : 1.08);
-          const th1 = p1.rw * (s.underpass > 0.2 ? 0.92 : 1.08);
-          const wallCol = s.i % 2 === 0 ? '#2b2f35' : '#23272d';
-          const ceilCol = s.i % 3 === 0 ? '#1b1f24' : '#14171b';
-          // Left wall
-          this.quad(ctx, p0.sx - p0.rw * 1.16, p0.sy, p0.sx - p0.rw * 1.06, p0.sy, p1.sx - p1.rw * 1.06, p1.sy, p1.sx - p1.rw * 1.16, p1.sy, wallCol);
-          this.quad(ctx, p0.sx - p0.rw * 1.16, p0.sy - th0, p0.sx - p0.rw * 1.16, p0.sy, p1.sx - p1.rw * 1.16, p1.sy, p1.sx - p1.rw * 1.16, p1.sy - th1, wallCol);
-          // Right wall
-          this.quad(ctx, p0.sx + p0.rw * 1.06, p0.sy, p0.sx + p0.rw * 1.16, p0.sy, p1.sx + p1.rw * 1.16, p1.sy, p1.sx + p1.rw * 1.06, p1.sy, wallCol);
-          this.quad(ctx, p0.sx + p0.rw * 1.16, p0.sy, p0.sx + p0.rw * 1.16, p0.sy - th0, p1.sx + p1.rw * 1.16, p1.sy - th1, p1.sx + p1.rw * 1.16, p1.sy, wallCol);
-          // Ceiling deck
-          this.quad(ctx, p0.sx - p0.rw * 1.18, p0.sy - th0, p0.sx + p0.rw * 1.18, p0.sy - th0, p1.sx + p1.rw * 1.18, p1.sy - th1, p1.sx - p1.rw * 1.18, p1.sy - th1, ceilCol);
-
-          // Glowing overhead tunnel light strip
-          if (s.lamp) {
-            ctx.fillStyle = '#ffd182';
-            this.quad(
-              ctx,
-              p0.sx - p0.rw * 0.22, p0.sy - th0 * 0.96,
-              p0.sx + p0.rw * 0.22, p0.sy - th0 * 0.96,
-              p1.sx + p1.rw * 0.22, p1.sy - th1 * 0.96,
-              p1.sx - p1.rw * 0.22, p1.sy - th1 * 0.96,
-              '#ffd280'
-            );
+        // Steel guardrails along canyon drop-offs & sweepers
+        if (s.tunnel < 0.2) {
+          if (s.guardrailR) {
+            const rh0 = p0.rw * 0.14;
+            const rh1 = p1.rw * 0.14;
+            this.quad(ctx, p0.sx + p0.rw * 1.12, p0.sy - rh0 * 0.72, p0.sx + p0.rw * 1.15, p0.sy - rh0 * 0.72, p1.sx + p1.rw * 1.15, p1.sy - rh1 * 0.72, p1.sx + p1.rw * 1.12, p1.sy - rh1 * 0.72, '#9aa5b1');
+            if (s.i % 2 === 0) {
+              ctx.fillStyle = '#525d68';
+              ctx.fillRect(p0.sx + p0.rw * 1.12, p0.sy - rh0, Math.max(1.5, p0.rw * 0.025), rh0);
+            }
+          }
+          if (s.guardrailL) {
+            const rh0 = p0.rw * 0.14;
+            const rh1 = p1.rw * 0.14;
+            this.quad(ctx, p0.sx - p0.rw * 1.15, p0.sy - rh0 * 0.72, p0.sx - p0.rw * 1.12, p0.sy - rh0 * 0.72, p1.sx - p1.rw * 1.12, p1.sy - rh1 * 0.72, p1.sx - p1.rw * 1.15, p1.sy - rh1 * 0.72, '#9aa5b1');
           }
         }
 
-        // Tunnel entry / exit rock portal frame
-        if (s.portalStart || s.portalEnd) {
-          const ph = p0.rw * 1.15;
-          ctx.fillStyle = s.underpass > 0.2 ? '#343a42' : '#2d2a28';
-          ctx.fillRect(p0.sx - p0.rw * 1.55, p0.sy - ph * 1.32, p0.rw * 3.1, ph * 0.34);
-          ctx.fillRect(p0.sx - p0.rw * 1.55, p0.sy - ph, p0.rw * 0.48, ph);
-          ctx.fillRect(p0.sx + p0.rw * 1.07, p0.sy - ph, p0.rw * 0.48, ph);
+        // Tunnel ceiling, walls, lights & reflective cat's eyes
+        if (s.tunnel > 0.18) {
+          const th0 = p0.rw * (s.underpass > 0.2 ? 0.94 : 1.12);
+          const th1 = p1.rw * (s.underpass > 0.2 ? 0.94 : 1.12);
+          const wallCol = s.i % 2 === 0 ? '#2f343b' : '#262b32';
+          const ceilCol = s.i % 3 === 0 ? '#1b2026' : '#14171c';
+          this.quad(ctx, p0.sx - p0.rw * 1.16, p0.sy - th0, p0.sx - p0.rw * 1.07, p0.sy, p1.sx - p1.rw * 1.07, p1.sy, p1.sx - p1.rw * 1.16, p1.sy - th1, wallCol);
+          this.quad(ctx, p0.sx + p0.rw * 1.07, p0.sy, p0.sx + p0.rw * 1.16, p0.sy - th0, p1.sx + p1.rw * 1.16, p1.sy - th1, p1.sx + p1.rw * 1.07, p1.sy, wallCol);
+          this.quad(ctx, p0.sx - p0.rw * 1.18, p0.sy - th0, p0.sx + p0.rw * 1.18, p0.sy - th0, p1.sx + p1.rw * 1.18, p1.sy - th1, p1.sx - p1.rw * 1.18, p1.sy - th1, ceilCol);
+
+          // Amber cat's eyes along tunnel walls for visceral speed sensation
+          if (s.i % 2 === 0) {
+            const dot = Math.max(1.5, p0.rw * 0.025);
+            ctx.fillStyle = '#ffbf5e';
+            ctx.fillRect(p0.sx - p0.rw * 1.08, p0.sy - th0 * 0.28, dot, dot);
+            ctx.fillRect(p0.sx + p0.rw * 1.06, p0.sy - th0 * 0.28, dot, dot);
+          }
+          if (s.lamp) {
+            this.quad(ctx, p0.sx - p0.rw * 0.24, p0.sy - th0 * 0.96, p0.sx + p0.rw * 0.24, p0.sy - th0 * 0.96, p1.sx + p1.rw * 0.24, p1.sy - th1 * 0.96, p1.sx - p1.rw * 0.24, p1.sy - th1 * 0.96, '#ffd68a');
+            const glow = Math.max(0.08, (1 - fog) * 0.26);
+            this.quad(ctx, p0.sx - p0.rw * 0.88, p0.sy, p0.sx + p0.rw * 0.88, p0.sy, p1.sx + p1.rw * 0.88, p1.sy, p1.sx - p1.rw * 0.88, p1.sy, `rgba(255, 192, 92, ${glow})`);
+          }
         }
 
-        // Start/finish gantry banner
+        // Tunnel portals
+        if (s.portalStart || s.portalEnd) {
+          const ph = p0.rw * 1.16;
+          ctx.fillStyle = s.underpass > 0.2 ? '#343b44' : '#2d2926';
+          ctx.fillRect(p0.sx - p0.rw * 1.56, p0.sy - ph * 1.34, p0.rw * 3.12, ph * 0.36);
+          ctx.fillRect(p0.sx - p0.rw * 1.56, p0.sy - ph, p0.rw * 0.48, ph);
+          ctx.fillRect(p0.sx + p0.rw * 1.08, p0.sy - ph, p0.rw * 0.48, ph);
+        }
+
+        // Distance marker signs (100m / 50m to tunnel)
+        if (s.marker && p0.rw > 20) {
+          const mx = p0.sx + p0.rw * 1.32;
+          const mw = p0.rw * 0.32;
+          const mh = p0.rw * 0.22;
+          ctx.fillStyle = '#56606b';
+          ctx.fillRect(mx - 2, p0.sy - mh * 1.6, 4, mh * 1.6);
+          ctx.fillStyle = '#f5a623';
+          ctx.fillRect(mx - mw / 2, p0.sy - mh * 1.9, mw, mh);
+          ctx.fillStyle = '#0e1114';
+          ctx.font = `700 ${Math.max(8, Math.round(mh * 0.56))}px "JetBrains Mono", monospace`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(s.marker, mx, p0.sy - mh * 1.4);
+        }
+
+        // Start/finish gantry
         if (s.gantry) {
           const gh = p0.rw * 1.18;
           ctx.fillStyle = '#2e353f';
           ctx.fillRect(p0.sx - p0.rw * 1.14, p0.sy - gh, Math.max(2, p0.rw * 0.08), gh);
           ctx.fillRect(p0.sx + p0.rw * 1.06, p0.sy - gh, Math.max(2, p0.rw * 0.08), gh);
-          ctx.fillStyle = '#1d6fd6';
+          ctx.fillStyle = '#1565c0';
           ctx.fillRect(p0.sx - p0.rw * 1.18, p0.sy - gh * 1.06, p0.rw * 2.36, Math.max(4, p0.rw * 0.22));
-          if (p0.rw > 48) {
+          if (p0.rw > 46) {
             ctx.fillStyle = '#eaf0f4';
-            ctx.font = `700 ${Math.max(8, Math.round(p0.rw * 0.12))}px "JetBrains Mono", monospace`;
+            ctx.font = `700 ${Math.max(8, Math.round(p0.rw * 0.11))}px "JetBrains Mono", monospace`;
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
             ctx.fillText('FIRING ORDER', p0.sx, p0.sy - gh * 0.95);
           }
         }
 
-        // Roadside curve chevrons
+        // Apex chevron boards
         if (s.chevron !== 0) {
           const chX = p0.sx + s.chevron * p0.rw * 1.24;
-          const cw = Math.max(2, p0.rw * 0.11);
-          const ch = Math.max(3, p0.rw * 0.15);
+          const cw = Math.max(3, p0.rw * 0.12);
+          const ch = Math.max(4, p0.rw * 0.16);
           ctx.fillStyle = '#f5a623';
-          ctx.fillRect(chX - cw / 2, p0.sy - ch * 1.4, cw, ch);
+          ctx.fillRect(chX - cw / 2, p0.sy - ch * 1.45, cw, ch);
           ctx.fillStyle = '#101418';
-          ctx.fillRect(chX - cw * 0.25, p0.sy - ch * 1.1, cw * 0.5, ch * 0.45);
+          ctx.beginPath();
+          const dir = -s.chevron;
+          ctx.moveTo(chX - dir * cw * 0.25, p0.sy - ch * 1.28);
+          ctx.lineTo(chX + dir * cw * 0.25, p0.sy - ch * 0.95);
+          ctx.lineTo(chX - dir * cw * 0.25, p0.sy - ch * 0.62);
+          ctx.fill();
         }
 
         // Trees
@@ -597,10 +662,10 @@
           const tx = p0.sx + tr.side * tr.offset * p0.scale;
           const th = 7.4 * tr.scale * p0.scale;
           const tw = 2.6 * tr.scale * p0.scale;
-          if (tw < 1.2) continue;
+          if (tw < 1.3) continue;
           ctx.fillStyle = '#2d231a';
           ctx.fillRect(tx - tw * 0.1, p0.sy - th * 0.3, tw * 0.2, th * 0.3);
-          ctx.fillStyle = tr.kind === 'palm' ? '#2c5439' : (stripe ? '#1d4431' : '#183a2a');
+          ctx.fillStyle = tr.kind === 'palm' ? '#2c5b3e' : (stripe ? '#1d4a34' : '#173c2a');
           ctx.beginPath();
           ctx.moveTo(tx, p0.sy - th);
           ctx.lineTo(tx - tw, p0.sy - th * 0.26);
@@ -609,16 +674,29 @@
           ctx.fill();
         }
 
-        // Subtle atmospheric distance fade
-        if (fog > 0.35 && s.tunnel < 0.2) {
-          ctx.fillStyle = `rgba(28, 38, 48, ${(fog - 0.35) * 0.32})`;
+        if (fog > 0.38 && s.tunnel < 0.2) {
+          ctx.fillStyle = `rgba(34, 44, 58, ${(fog - 0.38) * 0.34})`;
           ctx.fillRect(0, p1.sy, w, Math.max(0, p0.sy - p1.sy));
         }
-
-        if (p0.sy < maxY) maxY = p0.sy;
       }
 
-      // Draw smoke particles behind car
+      // High-speed edge wind streaks
+      if (kmh > 130) {
+        const intensity = Math.min(1, (kmh - 130) / 180);
+        ctx.strokeStyle = `rgba(220, 232, 244, ${intensity * 0.22})`;
+        ctx.lineWidth = Math.max(1, dpr);
+        for (const st of this.streaks) {
+          st.r += 0.03 * intensity * st.s;
+          if (st.r > 0.98) { st.r = 0.24 + Math.random() * 0.2; st.a = Math.random() * Math.PI * 2; }
+          const r0 = st.r * w * 0.62;
+          const r1 = (st.r + 0.08 * intensity) * w * 0.62;
+          ctx.beginPath();
+          ctx.moveTo(w * 0.5 + Math.cos(st.a) * r0, h * 0.45 + Math.sin(st.a) * r0 * 0.62);
+          ctx.lineTo(w * 0.5 + Math.cos(st.a) * r1, h * 0.45 + Math.sin(st.a) * r1 * 0.62);
+          ctx.stroke();
+        }
+      }
+
       this.drawSmoke(ctx, w, h, dpr);
 
       if (this.camMode === 0) {
@@ -626,23 +704,13 @@
       } else {
         this.drawCockpit(ctx, w, h, dpr, info.tunnel, kmh);
       }
-
-      // High-speed subtle wind vignette
-      if (kmh > 140) {
-        const a = Math.min(0.32, (kmh - 140) / 550);
-        const vg = ctx.createRadialGradient(w * 0.5, h * 0.5, w * 0.28, w * 0.5, h * 0.5, w * 0.65);
-        vg.addColorStop(0, 'rgba(0,0,0,0)');
-        vg.addColorStop(1, `rgba(0,0,0,${a})`);
-        ctx.fillStyle = vg;
-        ctx.fillRect(0, 0, w, h);
-      }
     }
 
     drawSmoke(ctx, w, h, dpr) {
-      const cx = w * 0.5 + this.steer * 10 * dpr;
-      const cy = h * 0.85;
+      const cx = w * 0.5 + this.steer * 12 * dpr;
+      const cy = h * 0.81;
       for (const p of this.smoke) {
-        ctx.fillStyle = `rgba(215, 224, 232, ${p.life * 0.26})`;
+        ctx.fillStyle = `rgba(218, 226, 234, ${p.life * 0.28})`;
         ctx.beginPath();
         ctx.arc(cx + p.x * 26 * dpr, cy + p.y * dpr, p.size * dpr, 0, Math.PI * 2);
         ctx.fill();
@@ -652,267 +720,272 @@
     drawChaseCar(ctx, w, h, dpr, brake, _rpm, _slip, running) {
       ctx.save();
       const vib = running ? (Math.random() - 0.5) * 1.1 * dpr : 0;
-      ctx.translate(w * 0.5 + this.steer * 12 * dpr, h * 0.815 + this.pitch * 90 * dpr + vib);
-      ctx.rotate(this.roll * 0.45);
-      const s = Math.min(w / 960, 1.15) * (dpr * 0.96);
+      // Positioned cleanly above the slim bottom HUD strip
+      ctx.translate(w * 0.5 + this.steer * 14 * dpr, h * 0.77 + this.pitch * 88 * dpr + vib);
+      ctx.rotate(this.roll * 0.48);
+      const s = Math.min(w / 920, 1.12) * (dpr * 0.92);
       ctx.scale(s, s);
 
-      // Ground contact shadow
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
+      // Asphalt reflection glow on backfire flame
+      if (this.flame > 0.08) {
+        const rg = ctx.createRadialGradient(0, 44, 6, 0, 44, 96 * this.flame);
+        rg.addColorStop(0, `rgba(255, 138, 34, ${this.flame * 0.36})`);
+        rg.addColorStop(1, 'rgba(255, 80, 10, 0)');
+        ctx.fillStyle = rg;
+        ctx.beginPath();
+        ctx.ellipse(0, 44, 96, 22, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Ground shadow
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.58)';
       ctx.beginPath();
-      ctx.ellipse(0, 44, 118, 18, 0, 0, Math.PI * 2);
+      ctx.ellipse(0, 44, 120, 18, 0, 0, Math.PI * 2);
       ctx.fill();
 
       // Rear tyres
-      ctx.fillStyle = '#0e1013';
-      ctx.fillRect(-98, 6, 32, 38);
-      ctx.fillRect(66, 6, 32, 38);
+      ctx.fillStyle = '#0c0f12';
+      ctx.fillRect(-100, 6, 33, 39);
+      ctx.fillRect(67, 6, 33, 39);
 
       // Rear diffuser
-      ctx.fillStyle = '#161a1f';
+      ctx.fillStyle = '#14181d';
       ctx.beginPath();
-      ctx.moveTo(-78, 32);
-      ctx.lineTo(78, 32);
-      ctx.lineTo(72, 12);
-      ctx.lineTo(-72, 12);
-      ctx.closePath();
-      ctx.fill();
+      ctx.moveTo(-80, 32); ctx.lineTo(80, 32); ctx.lineTo(74, 12); ctx.lineTo(-74, 12);
+      ctx.closePath(); ctx.fill();
 
-      // Exhaust tips
-      ctx.fillStyle = '#707b87';
-      ctx.beginPath();
-      ctx.arc(-36, 26, 7.5, 0, Math.PI * 2);
-      ctx.arc(36, 26, 7.5, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#0a0c0e';
-      ctx.beginPath();
-      ctx.arc(-36, 26, 5, 0, Math.PI * 2);
-      ctx.arc(36, 26, 5, 0, Math.PI * 2);
-      ctx.fill();
+      // Dual exhaust tips
+      ctx.fillStyle = '#737f8c';
+      for (const tx of [-38, 38]) {
+        ctx.beginPath(); ctx.arc(tx, 26, 7.5, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#090b0d';
+        ctx.beginPath(); ctx.arc(tx, 26, 5, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#737f8c';
+      }
 
-      // Overrun / limiter exhaust backfire flames
+      // Exhaust pop backfire flames
       if (this.flame > 0.08) {
-        for (const tx of [-36, 36]) {
+        for (const tx of [-38, 38]) {
           const r = (9 + Math.random() * 14) * this.flame;
           const fg = ctx.createRadialGradient(tx, 26, 1, tx, 26, r);
-          fg.addColorStop(0, 'rgba(255, 245, 200, 0.95)');
-          fg.addColorStop(0.4, 'rgba(255, 136, 32, 0.85)');
+          fg.addColorStop(0, 'rgba(255, 248, 210, 0.96)');
+          fg.addColorStop(0.45, 'rgba(255, 136, 32, 0.85)');
           fg.addColorStop(1, 'rgba(255, 64, 16, 0)');
           ctx.fillStyle = fg;
-          ctx.beginPath();
-          ctx.arc(tx, 26, r, 0, Math.PI * 2);
-          ctx.fill();
+          ctx.beginPath(); ctx.arc(tx, 26, r, 0, Math.PI * 2); ctx.fill();
         }
       }
 
-      // Lower chassis body
+      // Sculpted rear body
       const bodyGrad = ctx.createLinearGradient(0, -34, 0, 26);
-      bodyGrad.addColorStop(0, '#cfd8e0');
+      bodyGrad.addColorStop(0, '#d6dee6');
       bodyGrad.addColorStop(0.4, '#8d99a6');
-      bodyGrad.addColorStop(1, '#3b434d');
+      bodyGrad.addColorStop(1, '#39414c');
       ctx.fillStyle = bodyGrad;
       ctx.beginPath();
-      ctx.moveTo(-98, 16);
-      ctx.lineTo(-92, -16);
-      ctx.lineTo(-56, -24);
-      ctx.lineTo(56, -24);
-      ctx.lineTo(92, -16);
-      ctx.lineTo(98, 16);
-      ctx.closePath();
-      ctx.fill();
+      ctx.moveTo(-98, 16); ctx.lineTo(-93, -15); ctx.lineTo(-56, -24);
+      ctx.lineTo(56, -24); ctx.lineTo(93, -15); ctx.lineTo(98, 16);
+      ctx.closePath(); ctx.fill();
 
-      // Rear glasshouse / cabin
-      ctx.fillStyle = '#18222c';
+      // Glasshouse
+      ctx.fillStyle = '#17212b';
       ctx.beginPath();
-      ctx.moveTo(-58, -24);
-      ctx.lineTo(-42, -52);
-      ctx.lineTo(42, -52);
-      ctx.lineTo(58, -24);
-      ctx.closePath();
-      ctx.fill();
+      ctx.moveTo(-58, -24); ctx.lineTo(-42, -52); ctx.lineTo(42, -52); ctx.lineTo(58, -24);
+      ctx.closePath(); ctx.fill();
 
-      // Subtle sky reflection across rear glass
-      ctx.fillStyle = 'rgba(180, 210, 240, 0.16)';
+      ctx.fillStyle = 'rgba(186, 216, 246, 0.18)';
       ctx.beginPath();
-      ctx.moveTo(-38, -48);
-      ctx.lineTo(14, -48);
-      ctx.lineTo(2, -26);
-      ctx.lineTo(-50, -26);
-      ctx.closePath();
-      ctx.fill();
+      ctx.moveTo(-38, -48); ctx.lineTo(14, -48); ctx.lineTo(2, -26); ctx.lineTo(-50, -26);
+      ctx.closePath(); ctx.fill();
 
       // Rear wing
       ctx.fillStyle = '#14181d';
       ctx.fillRect(-52, -32, 6, 12);
       ctx.fillRect(46, -32, 6, 12);
-      ctx.fillRect(-84, -37, 168, 7);
+      ctx.fillRect(-86, -37, 172, 7);
 
-      // Taillights / brake lights
-      const bright = brake > 0.08 ? 1.0 : 0.42;
-      ctx.fillStyle = brake > 0.08 ? '#ff2c2c' : '#a82222';
-      ctx.fillRect(-84, -13, 38, 9);
-      ctx.fillRect(46, -13, 38, 9);
+      // Taillights / brake glow
+      ctx.fillStyle = brake > 0.08 ? '#ff2a2a' : '#ad2222';
+      ctx.fillRect(-85, -13, 38, 9);
+      ctx.fillRect(47, -13, 38, 9);
       if (brake > 0.08) {
-        const bg = ctx.createRadialGradient(0, -8, 10, 0, -8, 110);
-        bg.addColorStop(0, `rgba(255, 38, 38, ${bright * 0.34})`);
+        const bg = ctx.createRadialGradient(0, -8, 10, 0, -8, 120);
+        bg.addColorStop(0, 'rgba(255, 38, 38, 0.36)');
         bg.addColorStop(1, 'rgba(255, 38, 38, 0)');
         ctx.fillStyle = bg;
-        ctx.fillRect(-130, -50, 260, 90);
+        ctx.fillRect(-135, -52, 270, 96);
+      }
+
+      // White reverse lights when in Reverse gear
+      if (this.reverse) {
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(-56, -11, 12, 6);
+        ctx.fillRect(44, -11, 12, 6);
       }
 
       ctx.restore();
     }
 
+    // Refined Cabin framing: dash & wheel stay clearly ABOVE the slim bottom HUD strip
     drawCockpit(ctx, w, h, dpr, tunnel, kmh) {
-      // Hood visible over dashboard
-      const hoodGrad = ctx.createLinearGradient(0, h * 0.64, 0, h * 0.80);
-      hoodGrad.addColorStop(0, tunnel > 0.3 ? '#3b4048' : '#737f8c');
+      const hudClear = Math.min(72 * dpr, h * 0.14);
+
+      // Hood visible above dash cowl
+      const hoodGrad = ctx.createLinearGradient(0, h * 0.56, 0, h * 0.69);
+      hoodGrad.addColorStop(0, tunnel > 0.3 ? '#3b4048' : '#7a8796');
       hoodGrad.addColorStop(1, '#262d36');
       ctx.fillStyle = hoodGrad;
       ctx.beginPath();
-      ctx.moveTo(w * 0.14, h * 0.81);
-      ctx.lineTo(w * 0.30, h * 0.66 + this.pitch * 40 * dpr);
-      ctx.lineTo(w * 0.70, h * 0.66 + this.pitch * 40 * dpr);
-      ctx.lineTo(w * 0.86, h * 0.81);
+      ctx.moveTo(w * 0.22, h * 0.69 - hudClear * 0.1);
+      ctx.lineTo(w * 0.33, h * 0.57 + this.pitch * 34 * dpr);
+      ctx.lineTo(w * 0.67, h * 0.57 + this.pitch * 34 * dpr);
+      ctx.lineTo(w * 0.78, h * 0.69 - hudClear * 0.1);
       ctx.closePath();
       ctx.fill();
 
-      // A-pillars & roof header
-      ctx.fillStyle = '#0c0f13';
+      // Slim windshield A-pillars & roof visor
+      ctx.fillStyle = '#0b0e12';
       ctx.beginPath();
-      ctx.moveTo(0, 0); ctx.lineTo(w * 0.12, 0); ctx.lineTo(w * 0.04, h); ctx.lineTo(0, h);
+      ctx.moveTo(0, 0); ctx.lineTo(w * 0.085, 0); ctx.lineTo(w * 0.025, h); ctx.lineTo(0, h);
       ctx.closePath(); ctx.fill();
       ctx.beginPath();
-      ctx.moveTo(w, 0); ctx.lineTo(w * 0.88, 0); ctx.lineTo(w * 0.96, h); ctx.lineTo(w, h);
+      ctx.moveTo(w, 0); ctx.lineTo(w * 0.915, 0); ctx.lineTo(w * 0.975, h); ctx.lineTo(w, h);
       ctx.closePath(); ctx.fill();
-      ctx.fillRect(0, 0, w, h * 0.05);
+      ctx.fillRect(0, 0, w, h * 0.032);
 
-      // Dashboard cowl
+      // Sleek dash cowl sitting cleanly behind wheel & above HUD
+      const cowlTop = h - hudClear - h * 0.16;
       ctx.fillStyle = '#11151a';
       ctx.beginPath();
       ctx.moveTo(0, h);
-      ctx.lineTo(0, h * 0.77);
-      ctx.quadraticCurveTo(w * 0.5, h * 0.70, w, h * 0.77);
+      ctx.lineTo(0, cowlTop + h * 0.04);
+      ctx.quadraticCurveTo(w * 0.5, cowlTop - h * 0.02, w, cowlTop + h * 0.04);
       ctx.lineTo(w, h);
       ctx.closePath();
       ctx.fill();
 
-      // Steering wheel that turns live with steering input
+      // Steering wheel positioned cleanly above the bottom HUD strip (never obscured)
+      const r = Math.min(w * 0.105, h * 0.138);
+      const wy = h - hudClear - r * 1.02;
       ctx.save();
-      ctx.translate(w * 0.5, h * 0.92);
+      ctx.translate(w * 0.5, wy);
       ctx.rotate(this.steer * 0.78);
-      const r = Math.min(w, h) * 0.22;
-      ctx.strokeStyle = '#1c222a';
-      ctx.lineWidth = r * 0.14;
-      ctx.beginPath();
-      ctx.arc(0, 0, r, 0, Math.PI * 2);
-      ctx.stroke();
-
-      // Red center top stripe
+      ctx.strokeStyle = '#1d232b';
+      ctx.lineWidth = r * 0.16;
+      ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.stroke();
       ctx.strokeStyle = '#ef4444';
-      ctx.lineWidth = r * 0.145;
-      ctx.beginPath();
-      ctx.arc(0, 0, r, -Math.PI * 0.5 - 0.09, -Math.PI * 0.5 + 0.09);
-      ctx.stroke();
-
-      // Spokes
-      ctx.strokeStyle = '#252d36';
-      ctx.lineWidth = r * 0.12;
+      ctx.lineWidth = r * 0.165;
+      ctx.beginPath(); ctx.arc(0, 0, r, -Math.PI * 0.5 - 0.11, -Math.PI * 0.5 + 0.11); ctx.stroke();
+      ctx.strokeStyle = '#2a333e';
+      ctx.lineWidth = r * 0.13;
       ctx.beginPath();
       ctx.moveTo(-r * 0.88, 0); ctx.lineTo(r * 0.88, 0);
       ctx.moveTo(0, 0); ctx.lineTo(0, r * 0.88);
       ctx.stroke();
       ctx.restore();
 
-      // Subtle tunnel reflection bar on windshield
       if (tunnel > 0.25 && kmh > 10) {
-        const py = ((this.trackPos * 10) % h);
-        ctx.fillStyle = `rgba(255, 200, 110, ${tunnel * 0.06})`;
-        ctx.fillRect(w * 0.1, py, w * 0.8, 12 * dpr);
+        const py = (this.trackPos * 10) % (h * 0.7);
+        ctx.fillStyle = `rgba(255, 200, 110, ${tunnel * 0.07})`;
+        ctx.fillRect(w * 0.08, py, w * 0.84, 10 * dpr);
       }
     }
 
-    drawFlybyScene(ctx, w, h, dpr, info, kmh, brake, _slip, _running) {
-      const horizonY = h * 0.48;
+    // Sculpted 3/4 perspective Flyby camera (replaces flat cutout)
+    drawFlybyScene(ctx, w, h, dpr, info, kmh, brake, _running) {
+      const horizonY = h * 0.44;
       this.drawSky(ctx, w, h, horizonY, info.tunnel, info.coastal);
 
-      // Sweeping trackside asphalt band
-      const roadGrad = ctx.createLinearGradient(0, horizonY, 0, h);
-      roadGrad.addColorStop(0, '#1d2228');
-      roadGrad.addColorStop(1, '#2a3038');
-      ctx.fillStyle = roadGrad;
-      ctx.beginPath();
-      ctx.moveTo(w * 0.05, horizonY + 8);
-      ctx.lineTo(w * 0.95, horizonY + 8);
-      ctx.lineTo(w, h);
-      ctx.lineTo(0, h);
-      ctx.closePath();
-      ctx.fill();
+      // Sweeping perspective tarmac with vanishing depth
+      const vpX = w * 0.5 - this.flybySide * w * 0.08;
+      this.quad(ctx, 0, h, w, h, vpX + w * 0.14, horizonY + 4, vpX - w * 0.14, horizonY + 4, '#242930');
+      this.quad(ctx, w * 0.06, h, w * 0.08, h, vpX - w * 0.132, horizonY + 4, vpX - w * 0.14, horizonY + 4, '#dfe5eb');
+      this.quad(ctx, w * 0.92, h, w * 0.94, h, vpX + w * 0.14, horizonY + 4, vpX + w * 0.132, horizonY + 4, '#dfe5eb');
 
-      // Perspective dashed center stripe sweeping past
-      const dashOff = (this.trackPos * 6) % 120;
-      ctx.fillStyle = '#d5dce2';
-      for (let x = -120 + dashOff; x < w + 120; x += 120) {
-        ctx.fillRect(x, h * 0.68, 46, 5 * dpr);
+      // Perspective dashed center line
+      ctx.fillStyle = 'rgba(226, 232, 238, 0.8)';
+      for (let i = 0; i < 9; i++) {
+        const u0 = Math.pow((i + ((this.trackPos * 0.12) % 1)) / 9, 1.8);
+        const u1 = Math.pow((i + 0.45 + ((this.trackPos * 0.12) % 1)) / 9, 1.8);
+        if (u0 > 1) continue;
+        const y0 = horizonY + 6 + u0 * (h - horizonY - 6);
+        const y1 = horizonY + 6 + Math.min(1, u1) * (h - horizonY - 6);
+        const w0 = (1.5 + u0 * 7) * dpr;
+        const w1 = (1.5 + Math.min(1, u1) * 7) * dpr;
+        const cx0 = vpX + (w * 0.5 - vpX) * u0;
+        const cx1 = vpX + (w * 0.5 - vpX) * Math.min(1, u1);
+        this.quad(ctx, cx0 - w0, y0, cx0 + w0, y0, cx1 + w1, y1, cx1 - w1, y1, 'rgba(226, 232, 238, 0.82)');
       }
 
-      // Compute car position on screen based on signed distance to roadside camera
+      // Compute approaching vs receding 3/4 car view
       const rel = this.flybyRel || 0;
-      const dist = Math.max(3.5, this.flybyDist || 12);
-      const t = Math.max(-1.4, Math.min(1.4, -rel / 55));
-      const sx = w * 0.5 + t * w * 0.58 * (this.flybySide > 0 ? 1 : -1);
-      const scale = Math.max(0.18, Math.min(1.9, 13.5 / dist)) * (dpr * 0.9);
-      const sy = horizonY + h * 0.22 + (1 - Math.min(1, dist / 90)) * h * 0.08;
+      const dist = Math.max(4.0, this.flybyDist || 14);
+      const approaching = rel >= 0;
+      const progress = Math.max(-1, Math.min(1, (45 - rel) / 90));
+      const uLane = Math.max(0.05, Math.min(0.95, Math.pow(Math.min(1, 22 / (dist + 6)), 0.72)));
+      const laneCenter = vpX + (w * 0.5 - vpX) * uLane;
+      const sx = laneCenter + (approaching ? (this.flybySide * w * 0.08 * (1 - Math.abs(progress))) : (-this.flybySide * w * 0.12 * progress));
+      const sy = horizonY + (h * 0.42) * uLane;
+      const sc = Math.max(0.22, Math.min(1.85, 16 / dist)) * (dpr * 0.92);
 
       ctx.save();
       ctx.translate(sx, sy);
-      ctx.scale(scale, scale);
+      ctx.scale(approaching ? sc : sc * 0.96, sc);
 
-      // Shadow
-      ctx.fillStyle = 'rgba(0,0,0,0.5)';
-      ctx.beginPath();
-      ctx.ellipse(0, 26, 78, 12, 0, 0, Math.PI * 2);
-      ctx.fill();
+      // Headlight beam cones when approaching
+      if (approaching) {
+        const bg = ctx.createLinearGradient(0, 6, 0, 110);
+        bg.addColorStop(0, 'rgba(255, 244, 198, 0.26)');
+        bg.addColorStop(1, 'rgba(255, 244, 198, 0)');
+        ctx.fillStyle = bg;
+        ctx.beginPath(); ctx.moveTo(-64, 6); ctx.lineTo(-150, 110); ctx.lineTo(150, 110); ctx.lineTo(64, 6); ctx.closePath(); ctx.fill();
+      } else if (kmh > 30) {
+        // Red taillight speed trails when receding
+        ctx.fillStyle = `rgba(255, 38, 38, ${brake > 0.08 ? 0.36 : 0.16})`;
+        ctx.beginPath(); ctx.moveTo(-68, -6); ctx.lineTo(-120, 44); ctx.lineTo(-22, 44); ctx.closePath(); ctx.fill();
+        ctx.beginPath(); ctx.moveTo(68, -6); ctx.lineTo(120, 44); ctx.lineTo(22, 44); ctx.closePath(); ctx.fill();
+      }
 
-      // Low-slung side profile car
-      ctx.fillStyle = '#a2aebc';
-      ctx.beginPath();
-      ctx.moveTo(-76, 14);
-      ctx.lineTo(-70, -6);
-      ctx.lineTo(-30, -24);
-      ctx.lineTo(22, -24);
-      ctx.lineTo(62, -6);
-      ctx.lineTo(78, 14);
-      ctx.closePath();
-      ctx.fill();
+      // Ground contact shadow
+      ctx.fillStyle = 'rgba(0,0,0,0.6)';
+      ctx.beginPath(); ctx.ellipse(0, 32, 92, 15, 0, 0, Math.PI * 2); ctx.fill();
 
-      ctx.fillStyle = '#18222c';
-      ctx.beginPath();
-      ctx.moveTo(-36, -6);
-      ctx.lineTo(-24, -20);
-      ctx.lineTo(18, -20);
-      ctx.lineTo(38, -6);
-      ctx.closePath();
-      ctx.fill();
+      // Tyres
+      ctx.fillStyle = '#0c0f12';
+      ctx.fillRect(-84, 4, 24, 30);
+      ctx.fillRect(60, 4, 24, 30);
 
-      // Wheels
-      ctx.fillStyle = '#0e1013';
+      // Sculpted coupe silhouette
+      const grad = ctx.createLinearGradient(0, -36, 0, 26);
+      grad.addColorStop(0, '#d8e0e8');
+      grad.addColorStop(0.45, '#8996a4');
+      grad.addColorStop(1, '#323a44');
+      ctx.fillStyle = grad;
       ctx.beginPath();
-      ctx.arc(-44, 16, 14, 0, Math.PI * 2);
-      ctx.arc(44, 16, 14, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#8b959f';
-      ctx.beginPath();
-      ctx.arc(-44, 16, 7, 0, Math.PI * 2);
-      ctx.arc(44, 16, 7, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.moveTo(-84, 14); ctx.lineTo(-78, -14); ctx.lineTo(-46, -24);
+      ctx.lineTo(46, -24); ctx.lineTo(78, -14); ctx.lineTo(84, 14);
+      ctx.closePath(); ctx.fill();
 
-      // Headlight & brake glow
-      ctx.fillStyle = '#fff5cf';
-      ctx.fillRect(66, -2, 10, 5);
-      if (brake > 0.08) {
-        ctx.fillStyle = '#ff2c2c';
-        ctx.fillRect(-76, -2, 10, 5);
+      // Cabin glasshouse
+      ctx.fillStyle = '#151e27';
+      ctx.beginPath();
+      ctx.moveTo(-48, -22); ctx.lineTo(-34, -44); ctx.lineTo(34, -44); ctx.lineTo(48, -22);
+      ctx.closePath(); ctx.fill();
+
+      if (approaching) {
+        // Front splitter, dark grille & bright LED headlights
+        ctx.fillStyle = '#101418';
+        ctx.fillRect(-46, 2, 92, 12);
+        ctx.fillStyle = '#fff5cf';
+        ctx.fillRect(-74, -10, 24, 7);
+        ctx.fillRect(50, -10, 24, 7);
+      } else {
+        // Rear wing & crimson taillights
+        ctx.fillStyle = '#14181d';
+        ctx.fillRect(-74, -32, 148, 6);
+        ctx.fillStyle = brake > 0.08 ? '#ff2a2a' : '#c92a2a';
+        ctx.fillRect(-74, -10, 28, 7);
+        ctx.fillRect(46, -10, 28, 7);
       }
 
       ctx.restore();
@@ -920,12 +993,11 @@
 
     drawMinimap(ctx, w, _h, dpr) {
       const compact = w < 620 * dpr;
-      const size = (compact ? 68 : 98) * dpr;
-      const pad = (compact ? 10 : 14) * dpr;
+      const size = (compact ? 64 : 88) * dpr;
+      const pad = (compact ? 10 : 12) * dpr;
       const x0 = w - size - pad;
       const y0 = pad;
 
-      // Bounding box of loop coordinates
       if (!this.mapBounds) {
         let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
         for (const s of this.segs) {
@@ -938,21 +1010,20 @@
       }
       const b = this.mapBounds;
       const span = Math.max(b.maxX - b.minX, b.maxZ - b.minZ, 1);
-      const inner = size - 18 * dpr;
+      const inner = size - 16 * dpr;
       const sc = inner / span;
       const ox = x0 + size * 0.5 - ((b.minX + b.maxX) * 0.5) * sc;
       const oz = y0 + size * 0.5 - ((b.minZ + b.maxZ) * 0.5) * sc;
 
-      ctx.fillStyle = 'rgba(12, 14, 17, 0.72)';
+      ctx.fillStyle = 'rgba(10, 12, 15, 0.68)';
       ctx.strokeStyle = 'rgba(255, 255, 255, 0.12)';
       ctx.lineWidth = dpr;
       ctx.beginPath();
-      ctx.roundRect(x0, y0, size, size, 8 * dpr);
+      ctx.roundRect(x0, y0, size, size, 7 * dpr);
       ctx.fill();
       ctx.stroke();
 
-      // Zone-colored track outline
-      ctx.lineWidth = 3 * dpr;
+      ctx.lineWidth = 2.6 * dpr;
       for (let i = 0; i < NUM_SEGS; i++) {
         const s0 = this.segs[i];
         const s1 = this.segs[(i + 1) % NUM_SEGS];
@@ -967,14 +1038,13 @@
         ctx.stroke();
       }
 
-      // Live car dot
       const cs = this.getSeg(this.trackPos);
       ctx.fillStyle = '#ffffff';
       ctx.beginPath();
-      ctx.arc(ox + cs.mx * sc, oz + cs.mz * sc, 4 * dpr, 0, Math.PI * 2);
+      ctx.arc(ox + cs.mx * sc, oz + cs.mz * sc, 3.6 * dpr, 0, Math.PI * 2);
       ctx.fill();
-      ctx.strokeStyle = '#1d6fd6';
-      ctx.lineWidth = 1.8 * dpr;
+      ctx.strokeStyle = '#1565c0';
+      ctx.lineWidth = 1.6 * dpr;
       ctx.stroke();
     }
 
