@@ -47,6 +47,8 @@
     #pragma comment(lib, "winmm.lib")
     #pragma comment(lib, "user32.lib")
   #endif
+#elif defined(__EMSCRIPTEN__)
+  #include <emscripten/emscripten.h>
 #else
   #include <dlfcn.h>
   #include <fcntl.h>
@@ -71,7 +73,9 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#if !defined(__EMSCRIPTEN__)
 #include <filesystem>
+#endif
 #include <functional>
 #include <memory>
 #include <mutex>
@@ -97,11 +101,13 @@ static double smooth01(double x) { x = clampd(x, 0, 1); return x * x * (3 - 2 * 
 static double lpCoef(double fc, double sr = SR) { return 1.0 - std::exp(-2 * PI * fc / sr); }
 
 // Very small numbers make CPUs crawl; tell the CPU to round them to zero.
+#if !defined(__EMSCRIPTEN__)
 static void flushDenormals() {
 #ifdef HAS_SSE
     _mm_setcsr(_mm_getcsr() | 0x8040);
 #endif
 }
+#endif
 
 struct Rng {
     uint32_t s = 0x9E3779B9u;
@@ -1421,7 +1427,9 @@ static std::vector<EngineSpec> makeEngines() {
 // =============================================================================
 
 enum class Mic { Outside = 0, EngineBay = 1, Cabin = 2 };
+#if !defined(__EMSCRIPTEN__)
 static const char* micName(int m) { return m == 0 ? "Outside" : (m == 1 ? "Engine bay" : "Cabin"); }
+#endif
 
 class Studio {
 public:
@@ -1618,6 +1626,7 @@ private:
     }
 };
 
+#if !defined(__EMSCRIPTEN__)
 static bool renderFile(const EngineSpec& spec, const std::string& path, double seconds, int mic = 0, bool log = false) {
     Engine e(spec); Studio st; AutoDriver d; WavWriter w;
     st.mic = mic; st.volume = 0.9;
@@ -1640,11 +1649,13 @@ static bool renderFile(const EngineSpec& spec, const std::string& path, double s
     std::printf("%-22s -> %s   (peak %.0f rpm, %.0f kW)\n", spec.name.c_str(), path.c_str(), peakRpm, peakKw);
     return true;
 }
+#endif
 
 // =============================================================================
 //  9. LIVE AUDIO OUTPUT: talks straight to the operating system
 // =============================================================================
 
+#if !defined(__EMSCRIPTEN__)
 using FillFn = std::function<void(float* stereo, int frames)>;
 constexpr int BLOCK = 512;
 
@@ -1764,11 +1775,13 @@ private:
     std::thread th; std::atomic<bool> run{false}; FillFn fill;
 };
 #endif
+#endif
 
 // =============================================================================
 //  10. KEYBOARD AND SCREEN
 // =============================================================================
 
+#if !defined(__EMSCRIPTEN__)
 // Send a UTF-8 string to the terminal in one go.
 static void screenWrite(const std::string& s) {
 #if defined(_WIN32)
@@ -1924,11 +1937,238 @@ static std::string gMeter(double g, int width) {
     }
     return s + "\x1b[0m";
 }
+#endif
 
 // =============================================================================
 //  11. THE INTERACTIVE PROGRAM
 // =============================================================================
 
+#if defined(__EMSCRIPTEN__)
+// WebAssembly interface: single-threaded, driven from an AudioWorklet.
+struct WebState {
+    std::vector<EngineSpec> specs;
+    Studio studio;
+    std::unique_ptr<Engine> engine;
+    AutoDriver driver;
+    int current = 0;
+    int pending = -1;
+    bool fadeOut = false;
+    bool buildNext = false;
+    bool autoOn = false;
+    bool autoGear = false;
+    bool traction = true;
+    bool tooFast = false;
+    double gas = 0, brake = 0, clutch = 0, level = 0;
+    Telemetry shown;
+    static constexpr int MAX_FRAMES = 512;
+    float outBuf[MAX_FRAMES * 2]{};
+    double telemBuf[24]{};
+};
+
+static WebState* g_web = nullptr;
+
+extern "C" {
+
+EMSCRIPTEN_KEEPALIVE int fo_load_specs() {
+    if (!g_web) g_web = new WebState();
+    if (g_web->specs.empty()) g_web->specs = makeEngines();
+    return static_cast<int>(g_web->specs.size());
+}
+
+EMSCRIPTEN_KEEPALIVE int fo_init() {
+    fo_load_specs();
+    g_web->current = 0;
+    g_web->pending = -1;
+    g_web->fadeOut = false;
+    g_web->buildNext = false;
+    g_web->autoOn = false;
+    g_web->autoGear = false;
+    g_web->traction = true;
+    g_web->tooFast = false;
+    g_web->gas = g_web->brake = g_web->clutch = g_web->level = 0;
+    g_web->driver.reset();
+    g_web->engine = std::make_unique<Engine>(g_web->specs[0]);
+    g_web->engine->start();
+    g_web->shown = g_web->engine->telemetry();
+    return 1;
+}
+
+EMSCRIPTEN_KEEPALIVE int fo_engine_count() {
+    return g_web ? static_cast<int>(g_web->specs.size()) : 0;
+}
+
+EMSCRIPTEN_KEEPALIVE const char* fo_engine_name(int i) {
+    if (!g_web || i < 0 || i >= static_cast<int>(g_web->specs.size())) return "";
+    return g_web->specs[i].name.c_str();
+}
+
+EMSCRIPTEN_KEEPALIVE const char* fo_engine_blurb(int i) {
+    if (!g_web || i < 0 || i >= static_cast<int>(g_web->specs.size())) return "";
+    return g_web->specs[i].blurb.c_str();
+}
+
+EMSCRIPTEN_KEEPALIVE double fo_engine_redline(int i) {
+    if (!g_web || i < 0 || i >= static_cast<int>(g_web->specs.size())) return 7000;
+    return g_web->specs[i].redline;
+}
+
+EMSCRIPTEN_KEEPALIVE double fo_engine_idle(int i) {
+    if (!g_web || i < 0 || i >= static_cast<int>(g_web->specs.size())) return 850;
+    return g_web->specs[i].idle;
+}
+
+EMSCRIPTEN_KEEPALIVE int fo_engine_gears(int i) {
+    if (!g_web || i < 0 || i >= static_cast<int>(g_web->specs.size())) return 6;
+    return g_web->specs[i].gears;
+}
+
+EMSCRIPTEN_KEEPALIVE int fo_engine_is_prop(int i) {
+    if (!g_web || i < 0 || i >= static_cast<int>(g_web->specs.size())) return 0;
+    return g_web->specs[i].propeller ? 1 : 0;
+}
+
+EMSCRIPTEN_KEEPALIVE int fo_engine_is_flap(int i) {
+    if (!g_web || i < 0 || i >= static_cast<int>(g_web->specs.size())) return 0;
+    return g_web->specs[i].flap ? 1 : 0;
+}
+
+EMSCRIPTEN_KEEPALIVE void fo_set_engine(int i) {
+    if (!g_web || i < 0 || i >= static_cast<int>(g_web->specs.size())) return;
+    if (i == g_web->current && !g_web->fadeOut && !g_web->buildNext) return;
+    g_web->pending = i;
+    if (!g_web->buildNext) g_web->fadeOut = true;
+}
+
+EMSCRIPTEN_KEEPALIVE void fo_set_pedals(double gas, double brake, double clutch) {
+    if (!g_web) return;
+    g_web->gas = clampd(gas, 0, 1);
+    g_web->brake = clampd(brake, 0, 1);
+    g_web->clutch = clampd(clutch, 0, 1);
+}
+
+EMSCRIPTEN_KEEPALIVE int fo_shift(int dir) {
+    if (!g_web || !g_web->engine) return 1;
+    const auto r = g_web->engine->userShift(dir);
+    if (r == Engine::Shift::TooFast) g_web->tooFast = true;
+    return static_cast<int>(r);
+}
+
+EMSCRIPTEN_KEEPALIVE void fo_toggle_ignition() {
+    if (!g_web || !g_web->engine) return;
+    g_web->engine->toggleIgnition();
+}
+
+EMSCRIPTEN_KEEPALIVE void fo_set_auto_drive(int on) {
+    if (!g_web || !g_web->engine) return;
+    const bool want = on != 0;
+    if (want != g_web->autoOn) {
+        g_web->autoOn = want;
+        g_web->driver.reset();
+        if (!want) g_web->engine->neutral();
+    }
+}
+
+EMSCRIPTEN_KEEPALIVE void fo_set_auto_gear(int on) {
+    if (!g_web) return;
+    g_web->autoGear = on != 0;
+}
+
+EMSCRIPTEN_KEEPALIVE void fo_set_traction(int on) {
+    if (!g_web) return;
+    g_web->traction = on != 0;
+}
+
+EMSCRIPTEN_KEEPALIVE void fo_set_mic(int m) {
+    if (!g_web) return;
+    g_web->studio.mic = static_cast<int>(clampd(m, 0, 2));
+}
+
+EMSCRIPTEN_KEEPALIVE void fo_set_volume(double v) {
+    if (!g_web) return;
+    g_web->studio.volume = clampd(v, 0, 1.5);
+}
+
+EMSCRIPTEN_KEEPALIVE float* fo_get_buffer() {
+    return g_web ? g_web->outBuf : nullptr;
+}
+
+EMSCRIPTEN_KEEPALIVE int fo_render(int frames) {
+    if (!g_web || !g_web->engine) return 0;
+    if (frames < 1) return 0;
+    if (frames > WebState::MAX_FRAMES) frames = WebState::MAX_FRAMES;
+
+    if (g_web->buildNext) {
+        const int idx = g_web->pending;
+        g_web->pending = -1;
+        g_web->buildNext = false;
+        g_web->fadeOut = false;
+        g_web->current = idx;
+        g_web->driver.reset();
+        g_web->engine = std::make_unique<Engine>(g_web->specs[idx]);
+        g_web->engine->start();
+        g_web->level = 0;
+        std::memset(g_web->outBuf, 0, static_cast<size_t>(frames) * 2 * sizeof(float));
+        g_web->shown = g_web->engine->telemetry();
+        return frames;
+    }
+
+    if (g_web->autoOn) g_web->driver.drive(*g_web->engine, frames / static_cast<double>(RATE));
+    else {
+        g_web->engine->setThrottle(g_web->gas);
+        g_web->engine->setBrake(g_web->brake);
+        g_web->engine->setClutch(g_web->clutch);
+        g_web->engine->setAutomatic(g_web->autoGear);
+    }
+    g_web->engine->setTraction(g_web->traction);
+
+    if (g_web->fadeOut) {
+        g_web->studio.render(*g_web->engine, g_web->outBuf, frames, g_web->level, 0.0);
+        g_web->level = 0.0;
+        g_web->fadeOut = false;
+        g_web->buildNext = true;
+    } else {
+        const double to = std::min(1.0, g_web->level + 0.12 * (frames / 512.0));
+        g_web->studio.render(*g_web->engine, g_web->outBuf, frames, g_web->level, to);
+        g_web->level = to;
+    }
+    g_web->shown = g_web->engine->telemetry();
+    return frames;
+}
+
+EMSCRIPTEN_KEEPALIVE const double* fo_get_telemetry() {
+    if (!g_web) return nullptr;
+    const Telemetry& t = g_web->shown;
+    double* b = g_web->telemBuf;
+    b[0] = t.rpm;
+    b[1] = t.throttle;
+    b[2] = t.pedal;
+    b[3] = t.brake;
+    b[4] = t.clutch;
+    b[5] = t.map;
+    b[6] = t.boost;
+    b[7] = t.kmh;
+    b[8] = t.kw;
+    b[9] = t.nm;
+    b[10] = t.slip;
+    b[11] = t.g;
+    b[12] = static_cast<double>(t.gear);
+    b[13] = t.running ? 1.0 : 0.0;
+    b[14] = t.limiter ? 1.0 : 0.0;
+    b[15] = t.shifting ? 1.0 : 0.0;
+    b[16] = t.clutchSlip ? 1.0 : 0.0;
+    b[17] = t.traction ? 1.0 : 0.0;
+    b[18] = t.launch ? 1.0 : 0.0;
+    b[19] = t.automatic ? 1.0 : 0.0;
+    b[20] = t.tcOn ? 1.0 : 0.0;
+    b[21] = static_cast<double>(g_web->current);
+    b[22] = g_web->autoOn ? 1.0 : 0.0;
+    b[23] = g_web->tooFast ? 1.0 : 0.0;
+    g_web->tooFast = false;
+    return b;
+}
+
+}  // extern "C"
+#else
 static std::atomic<bool> g_quit{false};
 
 static int runInteractive() {
@@ -2176,3 +2416,4 @@ int main(int argc, char** argv) {
     if (cmd == "--version") { std::puts("firing-order 1.1.1"); return 0; }
     return usage(cmd == "--help" || cmd == "-h" ? 0 : 1);
 }
+#endif

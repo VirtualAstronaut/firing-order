@@ -9,3 +9,5 @@
 .vs/
 .vscode/
 .DS_Store
+/web/firing-order.wasm
+/_site/

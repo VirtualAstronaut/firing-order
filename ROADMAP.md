@@ -11,9 +11,9 @@ What comes next, in order. This is a hobby project, so there are no dates.
 
 ## v2.0: play it in a browser
 
-- [ ] Compile the simulation to WebAssembly and play its sound on a web page
-- [ ] A dashboard for the page, with pedals that work on a phone
-- [ ] Put it online and link it from the README
+- [x] Compile the simulation to WebAssembly and play its sound on a web page
+- [x] A dashboard for the page, with pedals that work on a phone
+- [x] Put it online and link it from the README
 
 ## Later
 
