@@ -264,15 +264,18 @@
         this.speed = kmh / 3.6;
       }
 
-      // Smooth steering + subtle camera lag for weighty feel
-      const steerRate = input.steer !== 0 ? 7.8 : 9.0;
+      // Steering gets heavier at speed and bends push harder: slow down for tight turns
+      const absSpeed = Math.abs(this.speed);
+      const highSpeed = smoothstep((absSpeed * 3.6 - 30) / 160);
+      const steerRate = (input.steer !== 0 ? 7.8 : 9.0) * (1 - 0.4 * highSpeed);
       this.steer += (input.steer - this.steer) * Math.min(1, clampedDt * steerRate);
 
       const cur = this.getInterp(this.trackPos);
-      const speedFactor = Math.min(1, Math.abs(this.speed) / 9.0);
+      const speedFactor = Math.min(1, absSpeed / 9.0);
       const steerSign = this.speed >= -0.2 ? 1 : -1;
-      const cornerPush = cur.curve * Math.abs(this.speed) * this.speed * 0.011;
-      this.laneX += (this.steer * steerSign * (1.28 + speedFactor * 0.72) * speedFactor - cornerPush) * clampedDt;
+      const cornerPush = cur.curve * absSpeed * this.speed * 0.0125;
+      const highSpeedGrip = 1 - 0.65 * highSpeed;
+      this.laneX += (this.steer * steerSign * (1.28 + speedFactor * 0.72) * speedFactor * highSpeedGrip - cornerPush) * clampedDt;
 
       // Soft guardrail / rumble shoulder bounce at edges
       this.offTrack = Math.abs(this.laneX) > 0.86;
