@@ -241,12 +241,14 @@ button, input, select { font: inherit; color: inherit; }
 
 .engine-nav { display: flex; gap: 5px; flex-shrink: 0; }
 
-/* Tight 3-column TUI 21-engine matrix (matches terminal density) */
+/* Tight 3-column TUI 21-engine matrix (column-major, matching the terminal app) */
 .engine-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 3px 6px;
-  background: #0e1216;
+  grid-template-rows: repeat(var(--engine-rows, 7), auto);
+  grid-auto-flow: column;
+  gap: 2px 10px;
+  background: #0e1114;
   border: 1px solid #1f262e;
   border-radius: 8px;
   padding: 6px;
@@ -348,13 +350,13 @@ button, input, select { font: inherit; color: inherit; }
   position: relative;
   flex: 1;
   height: 20px;
-  background: #0e1216;
-  border-radius: 4px;
-  border: 1px solid #222a33;
+  background: #23272c;
+  border-radius: 3px;
+  border: 1px solid #2c3138;
   overflow: hidden;
   background-image: repeating-linear-gradient(
     90deg, transparent, transparent calc(10% - 1px),
-    rgba(255, 255, 255, 0.06) calc(10% - 1px), rgba(255, 255, 255, 0.06) 10%
+    rgba(255, 255, 255, 0.05) calc(10% - 1px), rgba(255, 255, 255, 0.05) 10%
   );
 }
 
@@ -392,9 +394,9 @@ button, input, select { font: inherit; color: inherit; }
 .g-track {
   position: relative;
   height: 12px;
-  background: #0e1216;
+  background: #23272c;
   border-radius: 3px;
-  border: 1px solid #222a33;
+  border: 1px solid #2c3138;
   overflow: hidden;
 }
 
@@ -413,7 +415,7 @@ button, input, select { font: inherit; color: inherit; }
   grid-template-columns: 64px repeat(4, minmax(0, 1fr)) 160px;
   gap: 8px;
   padding: 9px 12px;
-  background: #0e1216;
+  background: #0e1114;
   border: 1px solid #1f262e;
   border-radius: 8px;
   align-items: center;
@@ -439,10 +441,10 @@ button, input, select { font: inherit; color: inherit; }
 .mini-label { font-size: 0.68rem; color: var(--muted); width: 38px; flex-shrink: 0; }
 .mini-track {
   flex: 1;
-  height: 7px;
-  background: #0e1216;
-  border-radius: 3px;
-  border: 1px solid #222a33;
+  height: 9px;
+  background: #23272c;
+  border-radius: 2px;
+  border: 1px solid #2c3138;
   overflow: hidden;
 }
 .mini-fill { height: 100%; width: 0%; will-change: width; }
@@ -880,7 +882,7 @@ button, input, select { font: inherit; color: inherit; }
 /* Responsive */
 @media (max-width: 900px) {
   .telemetry-strip { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .engine-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .engine-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: none; grid-auto-flow: row; }
   .controls-deck { grid-template-columns: 1fr 1fr; }
   .deck-center { grid-column: 1 / -1; order: 3; flex-direction: row; align-items: stretch; }
   .throttle-hold { flex: 1; }

@@ -50,7 +50,9 @@
     statusEvent: $('status-event'),
     statusNote: $('status-note'),
     statusMetaGearbox: $('status-meta-gearbox'),
+    statusMetaTc: $('status-meta-tc'),
     statusMetaMic: $('status-meta-mic'),
+    statusMetaVol: $('status-meta-vol'),
     statusCpu: $('status-cpu'),
     statusRate: $('status-rate'),
     btnIgnition: $('btn-ignition'),
@@ -288,6 +290,7 @@
     const pct = Math.round(volume * 100);
     el.volSlider.value = String(pct);
     el.volValue.textContent = pct + '%';
+    if (el.statusMetaVol) el.statusMetaVol.textContent = `volume ${pct}%`;
     post({ type: 'volume', volume });
   }
 
@@ -325,6 +328,7 @@
     const txt = traction ? 'on' : 'off';
     el.lblTraction.textContent = txt;
     el.lblCTraction.textContent = txt;
+    if (el.statusMetaTc) el.statusMetaTc.textContent = `traction ${txt}`;
     el.btnTraction.classList.toggle('active', traction);
     el.cruiseTraction.classList.toggle('active', traction);
     post({ type: 'traction', on: traction });
@@ -367,6 +371,7 @@
   }
 
   function renderEngineCatalog() {
+    el.engineGrid.style.setProperty('--engine-rows', String(Math.ceil(engines.length / 3)));
     el.engineGrid.innerHTML = '';
     el.cruiseSelect.innerHTML = '';
     for (const e of engines) {
