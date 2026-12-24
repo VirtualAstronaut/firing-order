@@ -2,8 +2,6 @@
 
 (() => {
   const MIC_NAMES = ['Outside', 'Engine bay', 'Cabin'];
-  const CAM_NAMES = ['Chase', 'Cabin', 'Flyby'];
-  const CAM_TO_MIC = [0, 2, 0];
   const SIM_RATE = 48000;
 
   const $ = (id) => document.getElementById(id);
@@ -99,8 +97,6 @@
     cruiseEngineBtn: $('cruise-engine-btn'),
     cbtnEngLabel: $('cbtn-eng-label'),
     cruiseNext: $('cruise-next'),
-    cruiseCam: $('cruise-cam'),
-    lblCam: $('lbl-cam'),
     cruiseGearbox: $('cruise-gearbox'),
     lblCGearbox: $('lbl-c-gearbox'),
     cruiseTraction: $('cruise-traction'),
@@ -129,7 +125,6 @@
   let hudVisible = true;
   let deckVisible = window.matchMedia && (window.matchMedia('(max-width: 760px)').matches || window.matchMedia('(pointer: coarse)').matches);
   let drawerOpen = false;
-  let camMode = 0;
   let wasmBytes = null;
   let engines = [];
   let currentEngine = 0;
@@ -263,8 +258,8 @@
       post({ type: 'flyby', active: false, dist: 10, pan: 0 });
       post({ type: 'mic', mic });
     } else {
-      post({ type: 'mic', mic: CAM_TO_MIC[camMode] });
-      if (cruise) cruise.setCameraMode(camMode);
+      post({ type: 'mic', mic });
+      if (cruise) cruise.setCameraMode(0);
       lastWorldSent = 0;
       applyDeckVisibility();
       flashCruiseLegend();
@@ -316,18 +311,10 @@
   }
 
   function cyclePerspective() {
-    if (mode === 'tui') {
-      mic = (mic + 1) % 3;
-      el.lblMic.textContent = MIC_NAMES[mic];
-      post({ type: 'mic', mic });
-    } else {
-      camMode = (camMode + 1) % 3;
-      el.lblCam.textContent = CAM_NAMES[camMode];
-      if (cruise) cruise.setCameraMode(camMode);
-      post({ type: 'mic', mic: CAM_TO_MIC[camMode] });
-      if (camMode !== 2) post({ type: 'flyby', active: false, dist: 10, pan: 0 });
-      say(`Camera: ${CAM_NAMES[camMode]}`);
-    }
+    if (mode !== 'tui') return;
+    mic = (mic + 1) % 3;
+    el.lblMic.textContent = MIC_NAMES[mic];
+    post({ type: 'mic', mic });
   }
 
   function setAutoGear(on) {
@@ -609,7 +596,7 @@
           wasmBytes: wasmBytes.slice(0),
           engineIndex: currentEngine,
           volume,
-          mic: mode === 'cruise' ? CAM_TO_MIC[camMode] : mic,
+          mic,
           traction,
           autoGear,
           autoDrive,
@@ -633,7 +620,7 @@
           el.btnAudio.classList.add('running');
           post({ type: 'engine', index: currentEngine });
           post({ type: 'volume', volume });
-          post({ type: 'mic', mic: mode === 'cruise' ? CAM_TO_MIC[camMode] : mic });
+          post({ type: 'mic', mic });
           post({ type: 'traction', on: traction });
           post({ type: 'autoGear', on: autoGear });
           post({ type: 'autoDrive', on: autoDrive });
@@ -969,7 +956,6 @@
   el.cruiseTraction.addEventListener('click', (ev) => { setTraction(!traction); blurFocus(ev.currentTarget); });
   el.btnMic.addEventListener('click', (ev) => { cyclePerspective(); blurFocus(ev.currentTarget); });
   el.btnMicLeg.addEventListener('click', (ev) => { cyclePerspective(); blurFocus(ev.currentTarget); });
-  el.cruiseCam.addEventListener('click', (ev) => { cyclePerspective(); blurFocus(ev.currentTarget); });
   el.btnVolDown.addEventListener('click', (ev) => { setVolume(volume - 0.1); blurFocus(ev.currentTarget); });
   el.btnVolUp.addEventListener('click', (ev) => { setVolume(volume + 0.1); blurFocus(ev.currentTarget); });
 

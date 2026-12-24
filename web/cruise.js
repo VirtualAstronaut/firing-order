@@ -214,13 +214,9 @@
       };
     }
 
-    setCameraMode(mode) {
-      this.camMode = ((mode % 3) + 3) % 3;
-      if (this.camMode === 2 && this.lastCamMode !== 2) {
-        this.flybyPos = (this.trackPos + Math.max(55, Math.abs(this.speed) * 2.3)) % TRACK_LEN;
-        this.flybySide = this.laneX > 0.15 ? -1 : 1;
-      }
-      this.lastCamMode = this.camMode;
+    setCameraMode(_mode) {
+      this.camMode = 0;
+      this.lastCamMode = 0;
     }
 
     // Explicit clean reset on engine swap — prevents phantom R flashes or stale momentum
