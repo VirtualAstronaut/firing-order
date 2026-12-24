@@ -38,7 +38,7 @@ jobs:
       - name: Stage site
         run: |
           mkdir -p _site
-          cp web/index.html web/styles.css web/app.js web/worklet.js web/firing-order.wasm _site/
+          cp web/index.html web/styles.css web/app.js web/worklet.js web/cruise.js web/firing-order.wasm _site/
           touch _site/.nojekyll
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3

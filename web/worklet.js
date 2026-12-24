@@ -167,6 +167,12 @@ class FiringOrderProcessor extends AudioWorkletProcessor {
       case 'volume':
         e.fo_set_volume(msg.volume);
         break;
+      case 'world':
+        if (e.fo_set_world) e.fo_set_world(msg.grade || 0, msg.tunnel || 0, msg.wall || 0);
+        break;
+      case 'flyby':
+        if (e.fo_set_flyby) e.fo_set_flyby(msg.active ? 1 : 0, msg.dist || 8, msg.pan || 0);
+        break;
     }
   }
 

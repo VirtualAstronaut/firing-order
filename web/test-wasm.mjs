@@ -90,4 +90,42 @@ for (let i = 0; i < count; i++) {
 }
 
 console.log(failed ? `${failed} FAILED` : `All ${count} WebAssembly engines passed.`);
+
+if (!failed && e.fo_set_world && e.fo_set_flyby) {
+  const runPull = (grade, tunnel, flyby) => {
+    e.fo_init();
+    e.fo_set_engine(3); // Exotic V10
+    e.fo_set_auto_gear(1);
+    e.fo_set_world(grade, tunnel, 0);
+    e.fo_set_flyby(flyby ? 1 : 0, 14, 0.25);
+    e.fo_set_pedals(1, 0, 0);
+    let energy = 0, lastKmh = 0, finite = true;
+    const total = Math.floor(4.0 * blocksPerSec);
+    for (let b = 0; b < total; b++) {
+      e.fo_render(128);
+      const buf = new Float32Array(e.memory.buffer, e.fo_get_buffer(), 256);
+      const tm = new Float64Array(e.memory.buffer, e.fo_get_telemetry(), 24);
+      if (b > total / 2) {
+        for (let k = 0; k < 256; k++) energy += buf[k] * buf[k];
+      }
+      for (let k = 0; k < 256; k++) {
+        if (!Number.isFinite(buf[k]) || Math.abs(buf[k]) > 1.0) finite = false;
+      }
+      lastKmh = tm[7];
+    }
+    return { kmh: lastKmh, rms: Math.sqrt(energy / ((total / 2) * 256)), finite };
+  };
+  const flat = runPull(0, 0, false);
+  const climb = runPull(0.10, 0, false);
+  const tunnel = runPull(0, 1.0, false);
+  const flyby = runPull(0, 0.2, true);
+  const worldOk = flat.finite && climb.finite && tunnel.finite && flyby.finite
+    && climb.kmh < flat.kmh && tunnel.rms > 0.05 && flyby.rms > 0.02;
+  console.log(
+    `${worldOk ? 'ok  ' : 'FAIL'} world coupling: flat ${flat.kmh.toFixed(1)} km/h (rms ${flat.rms.toFixed(2)}), `
+    + `climb +10% ${climb.kmh.toFixed(1)} km/h, tunnel rms ${tunnel.rms.toFixed(2)}, flyby rms ${flyby.rms.toFixed(2)}`
+  );
+  if (!worldOk) failed++;
+}
+
 process.exit(failed ? 1 : 0);

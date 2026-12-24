@@ -4,19 +4,30 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#0c0e11">
-  <meta name="description" content="Drive 21 physically simulated engines live in your browser using WebAssembly and Web Audio. No audio samples, no third-party libraries.">
+  <meta name="description" content="Drive 21 physically simulated engines live in your browser in TUI Bench mode or 3D Cruise mode using WebAssembly and Web Audio. No audio samples, no third-party libraries.">
   <title>Firing Order — Live Engine Sound Simulator</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2314181d'/%3E%3Crect x='5' y='19' width='22' height='5' rx='1' fill='%23262e38'/%3E%3Crect x='5' y='19' width='14' height='5' rx='1' fill='%2342d67c'/%3E%3Crect x='19' y='19' width='5' height='5' fill='%23f5a623'/%3E%3Crect x='24' y='19' width='3' height='5' rx='1' fill='%23ef4444'/%3E%3Cpath d='M7 14h4l2-5 3 8 2-3h7' fill='none' stroke='%23eaf0f4' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="styles.css">
 </head>
-<body>
+<body class="mode-tui">
   <div class="app">
     <header class="topbar">
       <div class="brand">
         <h1 class="brand-title">FIRING ORDER</h1>
-        <span class="brand-sub">96 kHz physics &middot; no samples</span>
+        <span class="brand-sub mono">96 kHz physics &middot; no samples</span>
       </div>
+
+      <div class="mode-switch" role="tablist" aria-label="Driving mode">
+        <button type="button" id="btn-mode-tui" class="mode-btn active" role="tab" aria-selected="true" title="TUI Precision / Bench mode (M or Tab)">
+          <span>TUI</span>
+        </button>
+        <button type="button" id="btn-mode-cruise" class="mode-btn" role="tab" aria-selected="false" title="Cruise 3D Virtual World (M or Tab)">
+          <span>Cruise</span>
+        </button>
+      </div>
+
       <div class="topbar-actions">
+        <span id="top-cpu" class="top-cpu mono" title="Audio thread load / sample rate">cpu &mdash; &middot; 48 kHz</span>
         <div class="volume-control" aria-label="Volume">
           <button type="button" id="btn-vol-down" class="icon-btn" title="Decrease volume (-)" aria-label="Volume down">&minus;</button>
           <input id="volume-slider" type="range" min="0" max="150" value="80" aria-label="Volume percentage">
@@ -27,27 +38,33 @@
       </div>
     </header>
 
-    <main>
-      <section class="cluster" aria-label="Instrument cluster">
-        <div class="cluster-head">
+    <!-- ===================== MODE 1: TUI BENCH MODE ===================== -->
+    <main id="mode-tui" class="view-panel">
+      <section class="tui-frame" aria-label="TUI dashboard">
+        <div class="tui-top">
           <div class="engine-info">
             <div class="engine-title-row">
               <span id="engine-num" class="engine-num mono">01</span>
               <h2 id="engine-name" class="engine-name">Muscle V8</h2>
+              <span id="engine-redline-tag" class="mono engine-redline-tag">6.6k redline</span>
             </div>
-            <p id="engine-blurb" class="engine-blurb">6.2 L cross-plane, X-pipe, street mufflers</p>
+            <p id="engine-blurb" class="engine-blurb mono">6.2 L cross-plane, X-pipe, street mufflers</p>
           </div>
           <div class="engine-nav">
-            <button type="button" id="btn-prev" class="btn btn-compact" title="Previous engine (Left arrow)" aria-label="Previous engine">&larr;</button>
-            <button type="button" id="btn-next" class="btn btn-compact" title="Next engine (Right arrow)" aria-label="Next engine">&rarr;</button>
+            <button type="button" id="btn-prev" class="btn btn-compact mono" title="Previous engine ([)" aria-label="Previous engine">[ &larr;</button>
+            <button type="button" id="btn-next" class="btn btn-compact mono" title="Next engine (])" aria-label="Next engine">&rarr; ]</button>
           </div>
         </div>
+
+        <div id="engine-grid" class="engine-grid" aria-label="Canonical 21-engine selector"></div>
+
+        <div class="tui-divider"></div>
 
         <div class="meters">
           <div class="meter-row">
             <div class="meter-readout">
               <span id="rpm-val" class="rpm-num mono">0</span>
-              <span class="meter-unit">rpm</span>
+              <span class="meter-unit mono">rpm</span>
             </div>
             <div class="tach-wrap" aria-label="Tachometer">
               <div id="tach-fill" class="tach-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
@@ -61,7 +78,7 @@
           <div class="meter-row meter-row-g">
             <div class="meter-readout">
               <span id="g-val" class="g-num mono">+0.00</span>
-              <span class="meter-unit">g</span>
+              <span class="meter-unit mono">g</span>
             </div>
             <div class="g-wrap" aria-label="G-meter">
               <div class="g-track">
@@ -72,9 +89,9 @@
                 <div class="g-center"></div>
               </div>
               <div class="g-scale mono">
-                <span>-1.6g</span>
+                <span>-1.6 g</span>
                 <span>0</span>
-                <span>+1.6g</span>
+                <span>+1.6 g</span>
               </div>
             </div>
           </div>
@@ -82,61 +99,63 @@
 
         <div class="telemetry-strip">
           <div class="stat stat-gear">
-            <span class="stat-label">Gear</span>
+            <span class="stat-label mono">gear</span>
             <span id="gear-val" class="stat-value mono">N</span>
           </div>
           <div class="stat">
-            <span class="stat-label">Speed</span>
+            <span class="stat-label mono">speed</span>
             <span class="stat-value mono"><span id="kmh-val">0</span><small>km/h</small></span>
           </div>
           <div class="stat">
-            <span class="stat-label">Power</span>
+            <span class="stat-label mono">power</span>
             <span class="stat-value mono"><span id="kw-val">0</span><small>kW</small></span>
           </div>
           <div class="stat">
-            <span class="stat-label">Torque</span>
+            <span class="stat-label mono">torque</span>
             <span class="stat-value mono"><span id="nm-val">0</span><small>Nm</small></span>
           </div>
           <div class="stat">
-            <span class="stat-label">Manifold</span>
+            <span class="stat-label mono">manifold</span>
             <span class="stat-value mono"><span id="map-val">1.01</span><small>bar</small></span>
           </div>
           <div class="stat stat-scope">
-            <span class="stat-label">Output</span>
-            <canvas id="scope" width="240" height="36" aria-label="Audio output waveform"></canvas>
+            <span class="stat-label mono">output</span>
+            <canvas id="scope" width="240" height="34" aria-label="Audio output sparkline"></canvas>
           </div>
         </div>
 
         <div class="pedal-bars" aria-label="Pedal positions">
           <div class="mini-bar-group">
-            <span class="mini-label">Gas</span>
+            <span class="mini-label mono">gas</span>
             <div class="mini-track"><div id="bar-gas" class="mini-fill mini-green"></div></div>
           </div>
           <div class="mini-bar-group">
-            <span class="mini-label">Brake</span>
+            <span class="mini-label mono">brake</span>
             <div class="mini-track"><div id="bar-brake" class="mini-fill mini-amber"></div></div>
           </div>
           <div class="mini-bar-group">
-            <span class="mini-label">Clutch</span>
+            <span class="mini-label mono">clutch</span>
             <div class="mini-track"><div id="bar-clutch" class="mini-fill mini-blue"></div></div>
           </div>
         </div>
 
-        <div class="status-row">
+        <div class="status-row mono">
           <div class="status-left">
-            <span id="status-engine" class="status-text mono">ready — press Start engine</span>
-            <span id="status-event" class="status-event mono"></span>
-            <span id="status-note" class="status-note mono"></span>
+            <span id="status-engine" class="status-text">ready &mdash; press Start engine</span>
+            <span id="status-event" class="status-event"></span>
+            <span id="status-note" class="status-note"></span>
           </div>
-          <div class="status-right mono">
+          <div class="status-right">
+            <span id="status-meta-gearbox">gearbox manual</span>
+            <span id="status-meta-mic">mic Outside</span>
             <span id="status-cpu">cpu &mdash;</span>
             <span id="status-rate">48 kHz</span>
           </div>
         </div>
 
         <div class="toggles" role="toolbar" aria-label="Driving modes">
-          <button type="button" id="btn-ignition" class="chip" title="Toggle ignition (E)">
-            <span class="chip-key">E</span> Ignition
+          <button type="button" id="btn-ignition" class="chip" title="Toggle ignition (I or E)">
+            <span class="chip-key">I</span> Ignition
           </button>
           <button type="button" id="btn-gearbox" class="chip" title="Toggle automatic gearbox (G)">
             <span class="chip-key">G</span> <span id="lbl-gearbox">Manual</span>
@@ -144,11 +163,11 @@
           <button type="button" id="btn-traction" class="chip active" title="Toggle traction control (T)">
             <span class="chip-key">T</span> Traction <span id="lbl-traction">on</span>
           </button>
-          <button type="button" id="btn-mic" class="chip" title="Cycle microphone (C)">
+          <button type="button" id="btn-mic" class="chip" title="Cycle microphone perspective (C)">
             <span class="chip-key">C</span> Mic: <span id="lbl-mic">Outside</span>
           </button>
-          <button type="button" id="btn-auto" class="chip" title="Toggle auto-drive (A)">
-            <span class="chip-key">A</span> Auto-drive
+          <button type="button" id="btn-auto" class="chip" title="Toggle auto-drive (H)">
+            <span class="chip-key">H</span> Auto-drive
           </button>
           <button type="button" id="btn-record" class="chip" title="Record to WAV file (R)">
             <span class="chip-key">R</span> <span id="lbl-record">Record</span>
@@ -168,13 +187,13 @@
                 <span class="mono pedal-hint">V</span>
               </button>
               <div class="shift-pair">
-                <button type="button" id="btn-shift-down" class="paddle" aria-label="Shift down" title="Gear down (Z)">
+                <button type="button" id="btn-shift-down" class="paddle" aria-label="Shift down" title="Gear down (Ctrl or Z)">
                   <span>&minus;</span>
-                  <span class="mono pedal-hint">Z</span>
+                  <span class="mono pedal-hint">Z / Ctrl</span>
                 </button>
-                <button type="button" id="btn-shift-up" class="paddle" aria-label="Shift up" title="Gear up (X)">
+                <button type="button" id="btn-shift-up" class="paddle" aria-label="Shift up" title="Gear up (Shift or X)">
                   <span>+</span>
-                  <span class="mono pedal-hint">X</span>
+                  <span class="mono pedal-hint">X / Shift</span>
                 </button>
               </div>
             </div>
@@ -182,9 +201,9 @@
 
           <div class="deck-center">
             <div class="throttle-hold">
-              <div class="throttle-hold-head">
-                <span class="stat-label">Hold throttle</span>
-                <span id="latch-val" class="mono">0%</span>
+              <div class="throttle-hold-head mono">
+                <span class="stat-label">hold throttle</span>
+                <span id="latch-val">0%</span>
               </div>
               <input id="latch-slider" type="range" min="0" max="100" value="0" aria-label="Hold throttle position">
               <div class="latch-presets" aria-label="Throttle presets">
@@ -211,39 +230,164 @@
           </div>
         </div>
       </section>
-
-      <section class="engines-section" aria-label="Engine selector">
-        <div class="section-head">
-          <h3 class="section-title">Engines</h3>
-          <span id="engine-count" class="mono section-meta">21 engines</span>
-        </div>
-        <div id="engine-grid" class="engine-grid"></div>
-      </section>
     </main>
+
+    <!-- ===================== MODE 2: CRUISE VIRTUAL WORLD ===================== -->
+    <section id="mode-cruise" class="view-panel hidden" aria-label="Cruise 3D virtual world">
+      <div class="cruise-stage">
+        <canvas id="cruise-canvas" width="1280" height="720" aria-label="3D driving world"></canvas>
+
+        <!-- Toggleable minimal TUI-style HUD overlay -->
+        <div id="cruise-hud" class="cruise-hud">
+          <div class="hud-top-left mono">
+            <span id="hud-zone" class="hud-zone">Valley Straight</span>
+            <span id="hud-grade" class="hud-pill">0.0% grade</span>
+            <span id="hud-echo" class="hud-pill">open air</span>
+          </div>
+
+          <div class="hud-bottom mono">
+            <div class="hud-primary">
+              <div class="hud-engine-line">
+                <span id="hud-eng-num" class="hud-eng-num">01</span>
+                <span id="hud-eng-name" class="hud-eng-name">Muscle V8</span>
+                <span id="hud-event" class="hud-event"></span>
+              </div>
+              <div class="hud-tach-row">
+                <span id="hud-rpm" class="hud-rpm">0</span>
+                <div class="hud-tach-track">
+                  <div id="hud-tach-bar" class="hud-tach-bar"></div>
+                  <div class="hud-tach-red"></div>
+                </div>
+                <span id="hud-shift" class="hud-shift"></span>
+              </div>
+              <div class="hud-pedal-row">
+                <span class="hud-mbar"><i id="hud-bar-gas" class="mini-green"></i></span>
+                <span class="hud-mbar"><i id="hud-bar-brk" class="mini-amber"></i></span>
+                <span class="hud-mbar"><i id="hud-bar-clt" class="mini-blue"></i></span>
+              </div>
+            </div>
+            <div class="hud-stats">
+              <div class="hud-gear-box">
+                <span id="hud-gear" class="hud-gear">N</span>
+              </div>
+              <div class="hud-num-col">
+                <span id="hud-kmh" class="hud-big">0</span>
+                <small>km/h</small>
+              </div>
+              <div class="hud-num-col">
+                <span id="hud-map" class="hud-med">1.01</span>
+                <small>bar</small>
+              </div>
+              <div class="hud-num-col">
+                <span id="hud-g" class="hud-med">+0.00</span>
+                <small>g</small>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Compact Cruise bar: engine picker, camera/mic, toggles, HUD toggle -->
+      <div class="cruise-toolbar">
+        <div class="cruise-engine-pick">
+          <button type="button" id="cruise-prev" class="btn btn-compact mono" title="Previous engine ([)">[</button>
+          <select id="cruise-engine-select" class="cruise-select mono" aria-label="Select engine (01-21)"></select>
+          <button type="button" id="cruise-next" class="btn btn-compact mono" title="Next engine (])">]</button>
+        </div>
+
+        <div class="cruise-chips">
+          <button type="button" id="cruise-cam" class="chip" title="Cycle perspective (C)">
+            <span class="chip-key">C</span> Cam: <span id="lbl-cam">Chase</span>
+          </button>
+          <button type="button" id="cruise-gearbox" class="chip" title="Toggle gearbox (G)">
+            <span class="chip-key">G</span> <span id="lbl-c-gearbox">Manual</span>
+          </button>
+          <button type="button" id="cruise-traction" class="chip active" title="Toggle traction (T)">
+            <span class="chip-key">T</span> TC <span id="lbl-c-traction">on</span>
+          </button>
+          <button type="button" id="cruise-auto" class="chip" title="Toggle auto-drive (H)">
+            <span class="chip-key">H</span> Auto
+          </button>
+          <button type="button" id="cruise-rec" class="chip" title="Record WAV (R)">
+            <span class="chip-key">R</span> <span id="lbl-c-rec">Rec</span>
+          </button>
+          <button type="button" id="cruise-hud-toggle" class="chip active" title="Toggle HUD overlay (O)">
+            <span class="chip-key">O</span> HUD
+          </button>
+          <button type="button" id="cruise-ign" class="chip" title="Ignition (I or E)">
+            <span class="chip-key">I</span> Ign
+          </button>
+        </div>
+      </div>
+
+      <!-- Game-friendly Cruise touch & mouse deck -->
+      <div class="cruise-deck">
+        <div class="steer-cluster">
+          <button type="button" id="btn-steer-left" class="steer-btn" aria-label="Steer left">
+            <span>&larr;</span>
+            <span class="mono pedal-hint">A</span>
+          </button>
+          <button type="button" id="btn-steer-right" class="steer-btn" aria-label="Steer right">
+            <span>&rarr;</span>
+            <span class="mono pedal-hint">D</span>
+          </button>
+        </div>
+
+        <div class="cruise-mid">
+          <button type="button" id="c-shift-down" class="paddle" title="Downshift (Ctrl or Z)">
+            <span>&minus;</span><span class="mono pedal-hint">Z</span>
+          </button>
+          <button type="button" id="c-shift-up" class="paddle" title="Upshift (Shift or X)">
+            <span>+</span><span class="mono pedal-hint">X</span>
+          </button>
+          <button type="button" id="c-clutch" class="pedal-aux" title="Clutch (V)">
+            <span>Clutch</span><span class="mono pedal-hint">V</span>
+          </button>
+          <button type="button" id="c-blip" class="blip-btn" title="Blip throttle (Space)">
+            <span>Blip</span><span class="mono pedal-hint">Space</span>
+          </button>
+        </div>
+
+        <div class="cruise-pedals">
+          <button type="button" id="c-brake" class="pedal pedal-brake cruise-pedal">
+            <span class="pedal-title">Brake / R</span>
+            <span class="mono pedal-hint">S / &darr;</span>
+          </button>
+          <button type="button" id="c-gas" class="pedal pedal-gas cruise-pedal">
+            <span class="pedal-title">Gas</span>
+            <span class="mono pedal-hint">W / &uarr;</span>
+          </button>
+        </div>
+      </div>
+    </section>
 
     <footer class="footer">
       <div class="footer-keys mono">
         <span><b>W/&uarr;</b> gas</span>
-        <span><b>S/&darr;</b> brake</span>
+        <span><b>S/&darr;</b> brake/R</span>
+        <span><b>A/D</b> steer</span>
+        <span><b>[/]</b> engine</span>
+        <span><b>Shift/X</b> up</span>
+        <span><b>Ctrl/Z</b> down</span>
         <span><b>V</b> clutch</span>
         <span><b>Space</b> blip</span>
         <span><b>0&ndash;9</b> hold</span>
-        <span><b>X/Z</b> shift</span>
-        <span><b>&larr;/&rarr;</b> engine</span>
-        <span><b>G</b> auto</span>
+        <span><b>I/E</b> ign</span>
+        <span><b>G</b> gearbox</span>
         <span><b>T</b> traction</span>
-        <span><b>E</b> ignition</span>
-        <span><b>A</b> auto-drive</span>
-        <span><b>C</b> mic</span>
-        <span><b>R</b> record</span>
+        <span><b>C</b> mic/cam</span>
+        <span><b>H</b> auto-drive</span>
+        <span><b>R</b> rec</span>
+        <span><b>M/Tab</b> mode</span>
       </div>
       <div class="footer-meta">
-        <span>Hold Brake + Gas in 1st gear for launch control.</span>
+        <span id="gamepad-status" class="mono">Hold Brake + Gas in 1st for launch control &middot; 21 canonical engines</span>
         <a href="https://github.com/VirtualAstronaut/firing-order" target="_blank" rel="noopener">GitHub</a>
       </div>
     </footer>
   </div>
 
+  <script src="cruise.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

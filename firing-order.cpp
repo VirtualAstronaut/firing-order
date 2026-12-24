@@ -296,6 +296,9 @@ public:
     void setClutch(double c)   { clutchTarget = clampd(c, 0, 1); }              // 1 = pedal pushed down
     void setAutomatic(bool on) { automatic = on && !spec.propeller; }
     void setTraction(bool on)  { tcOn = on; }
+#if defined(__EMSCRIPTEN__)
+    void setGrade(double g)    { roadGrade = clampd(g, -0.22, 0.22); }
+#endif
     void toggleIgnition()      { if (ignition) ignition = false; else start(); }
     void start()               { ignition = true; starter = 5.0; catchT = 0.45 + 0.5 * rng.uni(); }
     void warmStart()           { ignition = true; catchT = 0; omega = spec.idle * 2 * PI / 60; }
@@ -413,6 +416,9 @@ private:
     double shiftT = 0, bite = 1, twist = 0, shaftT = 0, autoWait = 0, userHold = 0, matchedT = 0;
     // car
     double vel = 0, accel = 0, wheel = 0, slip = 0, tyreF = 0, gTop = 1, tcCut = 0, tcHeld = 0, showT = 0;
+#if defined(__EMSCRIPTEN__)
+    double roadGrade = 0;
+#endif
     bool   tcOn = true;
     double bovPhase = 0, bovT = 0, bovAmp = 0, lastThr = 0;
     double phTurbo = 0, phBlower = 0, phGear = 0, phStart = 0, phProp = 0;
@@ -1042,7 +1048,11 @@ private:
         const double top = spec.vmax / 3.6, dragK = peakTorque * 0.85 * gTop / (top * top);
         const double before = vel;
         wheel += DT / mw * (drive - tyreF - 0.35 * stop * clampd(wheel * 8, 0, 1));
-        vel   += DT / m * (tyreF - 0.65 * stop * clampd(vel * 8, 0, 1) - 0.12 * m * clampd(vel * 4, 0, 1) - dragK * vel * vel);
+        vel   += DT / m * (tyreF - 0.65 * stop * clampd(vel * 8, 0, 1) - 0.12 * m * clampd(vel * 4, 0, 1) - dragK * vel * vel
+#if defined(__EMSCRIPTEN__)
+                           - m * 9.81 * roadGrade
+#endif
+                           );
         if (wheel < 0) wheel = 0;
         if (vel < 0) vel = 0;
         accel += ((vel - before) / DT - accel) * DT * 12;                  // smoothed for the g-meter
@@ -1945,9 +1955,143 @@ static std::string gMeter(double g, int width) {
 
 #if defined(__EMSCRIPTEN__)
 // WebAssembly interface: single-threaded, driven from an AudioWorklet.
+struct WorldAcoustics {
+    static constexpr int MAX_D = 16384;
+    static constexpr int WALL_D = 2048;
+    static constexpr int DOP_D = 32768;
+    static constexpr int D_MASK = DOP_D - 1;
+    static constexpr int W_MASK = WALL_D - 1;
+
+    float dL[4][MAX_D]{}, dR[4][MAX_D]{};
+    int dlL[4]{2736, 3792, 5424, 7248};   // 57, 79, 113, 151 ms at 48 kHz
+    int dlR[4]{2928, 4128, 5760, 7680};   // slight stereo offset for wide concrete tunnel
+    int w = 0;
+    double lpL[4]{}, lpR[4]{}, hpL = 0, hpR = 0;
+
+    float wL[WALL_D]{}, wR[WALL_D]{};
+    int ww = 0;
+
+    float dopL[DOP_D]{}, dopR[DOP_D]{};
+    int dw = 0;
+    double dopLag = 600.0, dopGain = 1.0, dopPan = 0.0, dopLpL = 0, dopLpR = 0, dopAirA = 1.0;
+
+    double grade = 0, tunnel = 0, wall = 0;
+    double curTunnel = 0, curWall = 0, curFlyby = 0;
+    int flybyActive = 0;
+    double targetDist = 8.0, targetPan = 0.0;
+
+    void reset() {
+        std::memset(dL, 0, sizeof dL); std::memset(dR, 0, sizeof dR);
+        std::memset(wL, 0, sizeof wL); std::memset(wR, 0, sizeof wR);
+        std::memset(dopL, 0, sizeof dopL); std::memset(dopR, 0, sizeof dopR);
+        for (int i = 0; i < 4; ++i) lpL[i] = lpR[i] = 0;
+        hpL = hpR = dopLpL = dopLpR = 0;
+        curTunnel = curWall = curFlyby = 0;
+        dopLag = 600.0; dopGain = 1.0; dopPan = 0.0; dopAirA = 1.0;
+    }
+
+    static double softClip(double x) {
+        const double a = std::fabs(x);
+        if (a <= 0.72) return x;
+        const double y = 0.72 + 0.26 * std::tanh((a - 0.72) / 0.26);
+        return x < 0 ? -y : y;
+    }
+
+    void process(float* buf, int frames) {
+        const double dampA = lpCoef(2800.0, RATE);
+        const double hpA = lpCoef(105.0, RATE);
+        const double wantLag = clampd(targetDist / 343.0 * RATE, 128.0, DOP_D - 64.0);
+        const double wantGain = flybyActive ? clampd(10.0 / (10.0 + targetDist * 0.36), 0.14, 1.05) : 1.0;
+        const double wantPan = flybyActive ? clampd(targetPan, -0.85, 0.85) : 0.0;
+        const double airHz = flybyActive ? clampd(16500.0 - targetDist * 165.0, 2400.0, 16500.0) : 19000.0;
+        const double wantAirA = lpCoef(airHz, RATE);
+        const double wantFb = flybyActive ? 1.0 : 0.0;
+
+        for (int n = 0; n < frames; ++n) {
+            curTunnel += 0.0005 * (tunnel - curTunnel);
+            curWall += 0.0008 * (wall - curWall);
+            curFlyby += 0.0012 * (wantFb - curFlyby);
+            dopLag += 0.0009 * (wantLag - dopLag);
+            dopGain += 0.0015 * (wantGain - dopGain);
+            dopPan += 0.0020 * (wantPan - dopPan);
+            dopAirA += 0.0020 * (wantAirA - dopAirA);
+
+            double L = buf[2 * n];
+            double R = buf[2 * n + 1];
+
+            // Roadside flyby Doppler delay line + air absorption + stereo pan
+            dopL[dw & D_MASK] = static_cast<float>(L);
+            dopR[dw & D_MASK] = static_cast<float>(R);
+            if (curFlyby > 0.001) {
+                const int i = static_cast<int>(dopLag);
+                const double frac = dopLag - i;
+                double fL = dopL[(dw - i) & D_MASK] * (1.0 - frac) + dopL[(dw - i - 1) & D_MASK] * frac;
+                double fR = dopR[(dw - i) & D_MASK] * (1.0 - frac) + dopR[(dw - i - 1) & D_MASK] * frac;
+                dopLpL += dopAirA * (fL - dopLpL);
+                dopLpR += dopAirA * (fR - dopLpR);
+                const double mono = 0.5 * (dopLpL + dopLpR);
+                const double pL = std::sqrt(0.5 * (1.0 - dopPan));
+                const double pR = std::sqrt(0.5 * (1.0 + dopPan));
+                fL = (dopLpL * 0.45 + mono * 0.55) * pL * 1.32 * dopGain;
+                fR = (dopLpR * 0.45 + mono * 0.55) * pR * 1.32 * dopGain;
+                L = L * (1.0 - curFlyby) + fL * curFlyby;
+                R = R * (1.0 - curFlyby) + fR * curFlyby;
+            }
+            ++dw;
+
+            if (curTunnel < 0.001 && curWall < 0.001) {
+                buf[2 * n] = static_cast<float>(softClip(L));
+                buf[2 * n + 1] = static_cast<float>(softClip(R));
+                continue;
+            }
+
+            // Early wall / cliff slap reflections (14 ms & 23 ms)
+            wL[ww & W_MASK] = static_cast<float>(L);
+            wR[ww & W_MASK] = static_cast<float>(R);
+            const double wallTapL = wL[(ww - 672) & W_MASK] * 0.55 + wR[(ww - 1104) & W_MASK] * 0.35;
+            const double wallTapR = wR[(ww - 768) & W_MASK] * 0.55 + wL[(ww - 1190) & W_MASK] * 0.35;
+            ++ww;
+
+            // Concrete tunnel 4-line stereo feedback delay network
+            hpL += hpA * (L - hpL);
+            hpR += hpA * (R - hpR);
+            const double inL = (L - hpL) * 0.55;
+            const double inR = (R - hpR) * 0.55;
+
+            double rL[4], rR[4], sumL = 0, sumR = 0;
+            const double fb = 0.68 + 0.14 * curTunnel;
+            for (int k = 0; k < 4; ++k) {
+                const int idxL = (w - dlL[k]) & (MAX_D - 1);
+                const int idxR = (w - dlR[k]) & (MAX_D - 1);
+                lpL[k] += dampA * (dL[k][idxL] - lpL[k]);
+                lpR[k] += dampA * (dR[k][idxR] - lpR[k]);
+                rL[k] = lpL[k] * fb;
+                rR[k] = lpR[k] * fb;
+                sumL += rL[k];
+                sumR += rR[k];
+            }
+            const int wi = w & (MAX_D - 1);
+            for (int k = 0; k < 4; ++k) {
+                const double sgn = (k & 1) ? 1.0 : -1.0;
+                dL[k][wi] = static_cast<float>(inL * 0.5 + inR * 0.18 * sgn + rL[k] - 0.5 * sumL);
+                dR[k][wi] = static_cast<float>(inR * 0.5 + inL * 0.18 * sgn + rR[k] - 0.5 * sumR);
+            }
+            ++w;
+
+            const double wetL = (rL[0] + rL[2] - rL[1] + rR[3] * 0.45) * 0.42;
+            const double wetR = (rR[0] + rR[2] - rR[1] + rL[3] * 0.45) * 0.42;
+            const double outL = L * (1.0 - 0.12 * curTunnel) + wallTapL * (0.28 * curWall) + wetL * (0.85 * curTunnel);
+            const double outR = R * (1.0 - 0.12 * curTunnel) + wallTapR * (0.28 * curWall) + wetR * (0.85 * curTunnel);
+            buf[2 * n] = static_cast<float>(softClip(outL));
+            buf[2 * n + 1] = static_cast<float>(softClip(outR));
+        }
+    }
+};
+
 struct WebState {
     std::vector<EngineSpec> specs;
     Studio studio;
+    WorldAcoustics world;
     std::unique_ptr<Engine> engine;
     AutoDriver driver;
     int current = 0;
@@ -1987,6 +2131,9 @@ EMSCRIPTEN_KEEPALIVE int fo_init() {
     g_web->tooFast = false;
     g_web->gas = g_web->brake = g_web->clutch = g_web->level = 0;
     g_web->driver.reset();
+    g_web->world.reset();
+    g_web->world.grade = g_web->world.tunnel = g_web->world.wall = 0;
+    g_web->world.flybyActive = 0;
     g_web->engine = std::make_unique<Engine>(g_web->specs[0]);
     g_web->engine->start();
     g_web->shown = g_web->engine->telemetry();
@@ -2088,6 +2235,20 @@ EMSCRIPTEN_KEEPALIVE void fo_set_volume(double v) {
     g_web->studio.volume = clampd(v, 0, 1.5);
 }
 
+EMSCRIPTEN_KEEPALIVE void fo_set_world(double grade, double tunnel, double wall) {
+    if (!g_web) return;
+    g_web->world.grade = clampd(grade, -0.22, 0.22);
+    g_web->world.tunnel = clampd(tunnel, 0, 1);
+    g_web->world.wall = clampd(wall, 0, 1);
+}
+
+EMSCRIPTEN_KEEPALIVE void fo_set_flyby(int active, double dist, double pan) {
+    if (!g_web) return;
+    g_web->world.flybyActive = active ? 1 : 0;
+    g_web->world.targetDist = clampd(dist, 2.5, 160.0);
+    g_web->world.targetPan = clampd(pan, -0.9, 0.9);
+}
+
 EMSCRIPTEN_KEEPALIVE float* fo_get_buffer() {
     return g_web ? g_web->outBuf : nullptr;
 }
@@ -2106,12 +2267,14 @@ EMSCRIPTEN_KEEPALIVE int fo_render(int frames) {
         g_web->driver.reset();
         g_web->engine = std::make_unique<Engine>(g_web->specs[idx]);
         g_web->engine->start();
+        g_web->engine->setGrade(g_web->world.grade);
         g_web->level = 0;
         std::memset(g_web->outBuf, 0, static_cast<size_t>(frames) * 2 * sizeof(float));
         g_web->shown = g_web->engine->telemetry();
         return frames;
     }
 
+    g_web->engine->setGrade(g_web->world.grade);
     if (g_web->autoOn) g_web->driver.drive(*g_web->engine, frames / static_cast<double>(RATE));
     else {
         g_web->engine->setThrottle(g_web->gas);
@@ -2131,6 +2294,7 @@ EMSCRIPTEN_KEEPALIVE int fo_render(int frames) {
         g_web->studio.render(*g_web->engine, g_web->outBuf, frames, g_web->level, to);
         g_web->level = to;
     }
+    g_web->world.process(g_web->outBuf, frames);
     g_web->shown = g_web->engine->telemetry();
     return frames;
 }
