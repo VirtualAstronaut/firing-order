@@ -171,11 +171,12 @@
       // Visual juice pools
       this.smoke = [];
       this.streaks = [];
-      for (let i = 0; i < 20; i++) {
+      for (let i = 0; i < 14; i++) {
         this.streaks.push({ a: Math.random() * Math.PI * 2, r: 0.28 + Math.random() * 0.55, s: 0.5 + Math.random() * 0.8 });
       }
       this.flame = 0;
       this.shake = 0;
+      this.fxTime = 0;
       this.lastZone = 'Valley Straight';
       this.wallMix = 0;
       this.tunnelMix = 0;
@@ -304,10 +305,9 @@
       this.roll += (wantRoll - this.roll) * Math.min(1, clampedDt * 9);
       this.pitch += (wantPitch - this.pitch) * Math.min(1, clampedDt * 8);
 
-      const speedShake = Math.max(0, (kmh - 140) / 360) * 0.55;
       const limiterShake = limiter ? 1.1 : 0;
       const rumbleShake = (this.offTrack && Math.abs(this.speed) > 3) ? 1.45 : 0;
-      this.shake += (Math.min(2.2, speedShake + limiterShake + rumbleShake) - this.shake) * Math.min(1, clampedDt * 12);
+      this.shake += (Math.min(2.2, limiterShake + rumbleShake) - this.shake) * Math.min(1, clampedDt * 12);
 
       // Overrun / limiter exhaust backfire flames
       if (limiter || (running && rpm > 4200 && throttle < 0.08 && Math.random() < 0.16)) {
@@ -487,8 +487,9 @@
     }
 
     drawRoadScene(ctx, w, h, dpr, info, kmh, brake, rpm, slip, running) {
-      const fovBoost = Math.min(0.18, Math.max(0, (kmh - 50) / 1100));
-      const focal = (this.camMode === 1 ? 0.88 : 0.78 - fovBoost) * w;
+      const speedEase = smoothstep(kmh / 200);
+      const fovBoost = 0.33 * speedEase;
+      const focal = (this.camMode === 1 ? 0.88 - 0.20 * speedEase : 0.78 - fovBoost) * w;
       const camH = this.camMode === 1 ? CAM_HEIGHT_CABIN : CAM_HEIGHT_CHASE;
       const horizonY = h * (this.camMode === 1 ? (0.40 + info.grade * 0.45 + this.pitch * 0.38) : (0.43 + info.grade * 0.52 + this.pitch * 0.48));
       const baseSeg = Math.floor(this.trackPos / SEG_LEN) % NUM_SEGS;
@@ -760,7 +761,27 @@
           ctx.fill();
         }
 
-        // 10. Trees (two-tier layered silhouettes)
+        // 10. Roadside reflector posts: close reference points that sell speed
+        if (s.tunnel < 0.05 && p0.rw > 2.2) {
+          const ph = 1.1 * p0.scale;
+          if (ph > 2.5 * dpr) {
+            const pw = Math.max(dpr, 0.11 * p0.scale);
+            for (const side of [-1, 1]) {
+              const blocked = side < 0
+                ? (s.wallL > 0.05 || s.guardrailL)
+                : (s.wallR > 0.05 || s.guardrailR);
+              if (blocked) continue;
+              const px = p0.sx + side * (p0.rw * 1.25 + 0.55 * p0.scale);
+              const py = p0.sy - ph;
+              ctx.fillStyle = '#cbd3db';
+              ctx.fillRect(px - pw * 0.5, py, pw, ph);
+              ctx.fillStyle = '#f2a93b';
+              ctx.fillRect(px - pw, py, pw * 2, Math.max(dpr, ph * 0.16));
+            }
+          }
+        }
+
+        // 11. Trees (two-tier layered silhouettes)
         for (const tr of s.trees) {
           const tx = p0.sx + tr.side * tr.offset * p0.scale;
           const th = 7.4 * tr.scale * p0.scale;
@@ -790,27 +811,48 @@
         }
       }
 
-      // High-speed edge wind streaks
-      if (kmh > 130) {
-        const intensity = Math.min(1, (kmh - 130) / 180);
-        ctx.strokeStyle = `rgba(220, 232, 244, ${intensity * 0.22})`;
+      // Peripheral speed streaks, kept clear of the steering view
+      const now = performance.now();
+      const dt = this.fxTime ? Math.min(0.05, (now - this.fxTime) / 1000) : 0.016;
+      this.fxTime = now;
+      const streakEase = smoothstep((kmh - 90) / 130);
+      if (streakEase > 0.01) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(0, 0, w, h);
+        ctx.ellipse(w * 0.5, h * 0.45, w * 0.34, h * 0.34, 0, 0, Math.PI * 2);
+        ctx.clip('evenodd');
+        ctx.strokeStyle = `rgba(220, 232, 244, ${streakEase * 0.16})`;
         ctx.lineWidth = Math.max(1, dpr);
         for (const st of this.streaks) {
-          st.r += 0.03 * intensity * st.s;
-          if (st.r > 0.98) { st.r = 0.24 + Math.random() * 0.2; st.a = Math.random() * Math.PI * 2; }
+          st.r += 0.03 * (0.2 + 0.8 * streakEase) * st.s * dt * 60;
+          if (st.r > 0.98) { st.r = 0.28 + Math.random() * 0.2; st.a = Math.random() * Math.PI * 2; }
           const r0 = st.r * w * 0.62;
-          const r1 = (st.r + 0.08 * intensity) * w * 0.62;
+          const r1 = (st.r + 0.02 + 0.06 * streakEase) * w * 0.62;
           ctx.beginPath();
           ctx.moveTo(w * 0.5 + Math.cos(st.a) * r0, h * 0.45 + Math.sin(st.a) * r0 * 0.62);
           ctx.lineTo(w * 0.5 + Math.cos(st.a) * r1, h * 0.45 + Math.sin(st.a) * r1 * 0.62);
           ctx.stroke();
         }
+        ctx.restore();
+      }
+
+      // Light speed vignette focuses the eye down the road
+      if (speedEase > 0.02 && this.camMode === 0) {
+        const cx = w * 0.5;
+        const cy = h * 0.47;
+        const vg = ctx.createRadialGradient(cx, cy, Math.min(w, h) * 0.32, cx, cy, Math.max(w, h) * 0.72);
+        vg.addColorStop(0, 'rgba(5, 7, 10, 0)');
+        vg.addColorStop(0.6, `rgba(5, 7, 10, ${(0.07 * speedEase).toFixed(3)})`);
+        vg.addColorStop(1, `rgba(5, 7, 10, ${(0.42 * speedEase).toFixed(3)})`);
+        ctx.fillStyle = vg;
+        ctx.fillRect(-10, -10, w + 20, h + 20);
       }
 
       this.drawSmoke(ctx, w, h, dpr);
 
       if (this.camMode === 0) {
-        this.drawChaseCar(ctx, w, h, dpr, brake, rpm, slip, running);
+        this.drawChaseCar(ctx, w, h, dpr, brake, rpm, slip, running, speedEase);
       } else {
         this.drawCockpit(ctx, w, h, dpr, info.tunnel, kmh);
       }
@@ -827,13 +869,13 @@
       }
     }
 
-    drawChaseCar(ctx, w, h, dpr, brake, _rpm, _slip, running) {
+    drawChaseCar(ctx, w, h, dpr, brake, _rpm, _slip, running, speedEase) {
       ctx.save();
       const vib = running ? (Math.random() - 0.5) * 1.1 * dpr : 0;
       // Positioned cleanly above the slim bottom HUD strip
       ctx.translate(w * 0.5 + this.steer * 14 * dpr, h * 0.77 + this.pitch * 88 * dpr + vib);
       ctx.rotate(this.roll * 0.48);
-      const s = Math.min(w / 920, 1.12) * (dpr * 0.92);
+      const s = Math.min(w / 920, 1.12) * (dpr * 0.92) * (1 - 0.15 * speedEase);
       ctx.scale(s, s);
 
       // Asphalt reflection glow on backfire flame
