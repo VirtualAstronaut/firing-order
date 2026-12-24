@@ -423,6 +423,7 @@ body.mode-tui .top-cpu { display: none; }
   position: absolute;
   top: 12px;
   left: 12px;
+  z-index: 6;
   display: flex;
   align-items: center;
   gap: 6px;

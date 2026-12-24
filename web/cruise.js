@@ -5,7 +5,7 @@
   const NUM_SEGS = 280;        // 2,800 m closed mountain-to-coast loop
   const TRACK_LEN = NUM_SEGS * SEG_LEN;
   const ROAD_HALF = 7.4;       // 14.8 m wide asphalt
-  const DRAW_SEGS = 140;       // 1.4 km draw distance
+  const DRAW_SEGS = 175;       // 1.75 km draw distance (walls & portals appear early)
   const CAM_HEIGHT_CHASE = 2.02;
   const CAM_HEIGHT_CABIN = 1.24;
 
@@ -424,7 +424,7 @@
       skyGrad.addColorStop(0.84, `rgb(${mix(88 + Math.round(coastal * 10), 17)}, ${mix(96 + Math.round(coastal * 14), 19)}, ${mix(108 + Math.round(coastal * 18), 24)})`);
       skyGrad.addColorStop(1, `rgb(${mix(196, 26)}, ${mix(144, 24)}, ${mix(102, 26)})`);
       ctx.fillStyle = skyGrad;
-      ctx.fillRect(0, 0, w, Math.max(0, horizonY + 4));
+      ctx.fillRect(-10, -10, w + 20, Math.max(0, horizonY + 18));
 
       // Warm horizon sun & atmospheric glow
       if (tunnelDark < 0.78) {
@@ -435,15 +435,21 @@
         sunGrad.addColorStop(0.22, `rgba(255, 182, 104, ${(1 - tunnelDark) * 0.24})`);
         sunGrad.addColorStop(1, 'rgba(245, 166, 82, 0)');
         ctx.fillStyle = sunGrad;
-        ctx.fillRect(0, 0, w, horizonY + 30);
+        ctx.fillRect(-10, -10, w + 20, horizonY + 40);
 
-        // Soft cloud bands
-        ctx.fillStyle = `rgba(255, 214, 174, ${(1 - tunnelDark) * 0.09})`;
+        // Soft layered atmospheric cloud bands
         for (let i = 0; i < 4; i++) {
           const cx = ((w * (0.2 + i * 0.28) - this.trackPos * (0.01 + i * 0.004)) % (w * 1.4) + w * 1.4) % (w * 1.4) - w * 0.2;
           const cy = horizonY * (0.34 + i * 0.14);
+          const cw = w * (0.14 + (i % 2) * 0.06);
+          const ch = h * 0.022;
+          const cg = ctx.createRadialGradient(cx, cy, 4, cx, cy, cw);
+          cg.addColorStop(0, `rgba(255, 218, 180, ${(1 - tunnelDark) * 0.12})`);
+          cg.addColorStop(0.55, `rgba(255, 206, 166, ${(1 - tunnelDark) * 0.05})`);
+          cg.addColorStop(1, 'rgba(255, 206, 166, 0)');
+          ctx.fillStyle = cg;
           ctx.beginPath();
-          ctx.ellipse(cx, cy, w * (0.14 + (i % 2) * 0.06), h * 0.018, 0, 0, Math.PI * 2);
+          ctx.ellipse(cx, cy, cw, ch * 1.6, 0, 0, Math.PI * 2);
           ctx.fill();
         }
       }
@@ -452,15 +458,15 @@
       const drawRidge = (color, amp, freq, phase, baseDrop) => {
         ctx.fillStyle = color;
         ctx.beginPath();
-        ctx.moveTo(0, horizonY + 10);
+        ctx.moveTo(-10, horizonY + 14);
         const steps = 48;
         for (let i = 0; i <= steps; i++) {
           const u = i / steps;
-          const x = u * w;
+          const x = -10 + u * (w + 20);
           const n = Math.sin(u * freq + phase) * 0.52 + Math.sin(u * freq * 2.2 + phase * 1.7) * 0.30 + Math.cos(u * freq * 0.55 + phase * 0.5) * 0.22;
           ctx.lineTo(x, horizonY + baseDrop - (n * 0.5 + 0.5) * amp);
         }
-        ctx.lineTo(w, horizonY + 14);
+        ctx.lineTo(w + 10, horizonY + 16);
         ctx.closePath();
         ctx.fill();
       };
@@ -481,7 +487,7 @@
         gGrad.addColorStop(1, '#0c1012');
       }
       ctx.fillStyle = gGrad;
-      ctx.fillRect(0, horizonY, w, h - horizonY);
+      ctx.fillRect(-10, horizonY, w + 20, h - horizonY + 20);
     }
 
     drawRoadScene(ctx, w, h, dpr, info, kmh, brake, rpm, slip, running) {
@@ -499,7 +505,7 @@
       const projected = [];
       let cx = 0;
       let dx = 0;
-      const camTilt = this.roll * w * 0.14;
+      const camTilt = this.roll * w * 0.06;
 
       for (let n = 0; n < DRAW_SEGS; n++) {
         const seg = this.segs[(baseSeg + n) % NUM_SEGS];
@@ -513,81 +519,131 @@
         dx += seg.curve * SEG_LEN * 0.19;
       }
 
+      // Compute visible hill-crest clip height per segment (front-to-back) so ground behind a hill never pokes through
+      let minCrestY = h + 40;
+      for (let k = 0; k < projected.length; k++) {
+        projected[k].clipY = minCrestY;
+        if (projected[k].sy < minCrestY) minCrestY = projected[k].sy;
+      }
+
+      const ov = 0.85 * dpr; // eliminates 1px horizontal seams on Retina displays
+
       for (let k = projected.length - 1; k >= 1; k--) {
         const p1 = projected[k];
         const p0 = projected[k - 1];
-        if (p0.sy <= p1.sy && p1.seg.tunnel < 0.1) continue;
-
         const s = p0.seg;
+        const s1 = p1.seg;
         const fog = Math.min(1, p0.z / (DRAW_SEGS * SEG_LEN));
         const stripe = Math.floor(s.i / 2) % 2 === 0;
+        const roadVisible = p0.sy > p1.sy && p1.sy < p0.clipY;
 
-        if (p0.sy > p1.sy) {
-          ctx.fillStyle = s.tunnel > 0.35
+        // 1. Ground / grass / ocean band (only when not occluded by a closer crest)
+        if (roadVisible) {
+          ctx.fillStyle = s.tunnel > 0.3
             ? '#121518'
             : (s.coastal > 0.45 ? (stripe ? '#1d3644' : '#182c38') : (stripe ? '#1b2b20' : '#152319'));
-          ctx.fillRect(0, p1.sy, w, p0.sy - p1.sy + 1);
+          ctx.fillRect(-10, p1.sy - ov, w + 20, Math.max(0, p0.sy - p1.sy) + ov * 2);
         }
 
-        // Canyon / hillside rock wall on left
-        if (s.wallL > 0.2 && s.tunnel < 0.4) {
-          const wh0 = p0.rw * (0.48 + s.wallL * 1.48);
-          const wh1 = p1.rw * (0.48 + s.wallL * 1.48);
-          ctx.fillStyle = stripe ? '#4a3d36' : '#3d332d';
-          this.quad(ctx, p0.sx - p0.rw * 1.15, p0.sy, p0.sx - p0.rw * 1.15, p0.sy - wh0, p1.sx - p1.rw * 1.15, p1.sy - wh1, p1.sx - p1.rw * 1.15, p1.sy, stripe ? '#4a3d36' : '#3d332d');
+        // 2. Smooth continuous canyon / embankment walls on BOTH sides (no sudden >0.2 pop-in!)
+        if ((s.wallL > 0.005 || s1.wallL > 0.005) && s.tunnel < 0.06 && s1.tunnel < 0.06) {
+          const wh0 = p0.rw * s.wallL * 1.65;
+          const wh1 = p1.rw * s1.wallL * 1.65;
+          const out0 = p0.sx - p0.rw * 4.2;
+          const out1 = p1.sx - p1.rw * 4.2;
+          const in0 = p0.sx - p0.rw * 1.12;
+          const in1 = p1.sx - p1.rw * 1.12;
+          const rockCol = stripe ? '#4b3e37' : '#3e332d';
+          const capCol = stripe ? '#615249' : '#52453e';
+          this.quad(ctx, out0, p0.sy - wh0 * 0.92, in0, p0.sy - wh0, in1, p1.sy - wh1, out1, p1.sy - wh1 * 0.92, capCol);
+          this.quad(ctx, out0, p0.sy + ov, in0, p0.sy + ov, in0, p0.sy - wh0, out0, p0.sy - wh0 * 0.92, rockCol);
+          this.quad(ctx, in0, p0.sy + ov, in0, p0.sy - wh0, in1, p1.sy - wh1, in1, p1.sy + ov, rockCol);
+        }
+        if ((s.wallR > 0.005 || s1.wallR > 0.005) && s.tunnel < 0.06 && s1.tunnel < 0.06) {
+          const wh0 = p0.rw * s.wallR * 1.45;
+          const wh1 = p1.rw * s1.wallR * 1.45;
+          const in0 = p0.sx + p0.rw * 1.12;
+          const in1 = p1.sx + p1.rw * 1.12;
+          const out0 = p0.sx + p0.rw * 4.2;
+          const out1 = p1.sx + p1.rw * 4.2;
+          const rockCol = stripe ? '#453b35' : '#38302b';
+          const capCol = stripe ? '#594c44' : '#4a3f38';
+          this.quad(ctx, in0, p0.sy - wh0, out0, p0.sy - wh0 * 0.92, out1, p1.sy - wh1 * 0.92, in1, p1.sy - wh1, capCol);
+          this.quad(ctx, in0, p0.sy + ov, out0, p0.sy + ov, out0, p0.sy - wh0 * 0.92, in0, p0.sy - wh0, rockCol);
+          this.quad(ctx, in0, p0.sy + ov, in0, p0.sy - wh0, in1, p1.sy - wh1, in1, p1.sy + ov, rockCol);
         }
 
-        // Asphalt surface with stronger speed-contrast banding
-        const asphalt = s.tunnel > 0.25
-          ? (stripe ? '#252a30' : '#1e2228')
-          : (stripe ? '#2c323a' : '#232830');
-        this.quad(ctx, p0.sx - p0.rw, p0.sy, p0.sx + p0.rw, p0.sy, p1.sx + p1.rw, p1.sy, p1.sx - p1.rw, p1.sy, asphalt);
+        // 3. Road surface, edge lines, curbs & dashes
+        if (roadVisible) {
+          const y0 = p0.sy + ov;
+          const y1 = p1.sy - ov;
+          const asphalt = (s.tunnel > 0.08)
+            ? (stripe ? '#252a30' : '#1e2228')
+            : (stripe ? '#2c323a' : '#232830');
+          this.quad(ctx, p0.sx - p0.rw, y0, p0.sx + p0.rw, y0, p1.sx + p1.rw, y1, p1.sx - p1.rw, y1, asphalt);
 
-        // Crisp white edge lines
-        this.quad(ctx, p0.sx - p0.rw * 0.96, p0.sy, p0.sx - p0.rw * 0.91, p0.sy, p1.sx - p1.rw * 0.91, p1.sy, p1.sx - p1.rw * 0.96, p1.sy, 'rgba(232, 238, 244, 0.85)');
-        this.quad(ctx, p0.sx + p0.rw * 0.91, p0.sy, p0.sx + p0.rw * 0.96, p0.sy, p1.sx + p1.rw * 0.96, p1.sy, p1.sx + p1.rw * 0.91, p1.sy, 'rgba(232, 238, 244, 0.85)');
+          // Crisp white edge lines (separated cleanly from the red/white curbs)
+          this.quad(ctx, p0.sx - p0.rw * 0.935, y0, p0.sx - p0.rw * 0.895, y0, p1.sx - p1.rw * 0.895, y1, p1.sx - p1.rw * 0.935, y1, 'rgba(232, 238, 244, 0.82)');
+          this.quad(ctx, p0.sx + p0.rw * 0.895, y0, p0.sx + p0.rw * 0.935, y0, p1.sx + p1.rw * 0.935, y1, p1.sx + p1.rw * 0.895, y1, 'rgba(232, 238, 244, 0.82)');
 
-        // Racing rumble curbs
-        const curbCol = stripe ? '#d13d3d' : '#dfe5eb';
-        this.quad(ctx, p0.sx - p0.rw * 1.07, p0.sy, p0.sx - p0.rw * 0.98, p0.sy, p1.sx - p1.rw * 0.98, p1.sy, p1.sx - p1.rw * 1.07, p1.sy, curbCol);
-        this.quad(ctx, p0.sx + p0.rw * 0.98, p0.sy, p0.sx + p0.rw * 1.07, p0.sy, p1.sx + p1.rw * 1.07, p1.sy, p1.sx + p1.rw * 0.98, p1.sy, curbCol);
+          // Racing rumble curbs
+          const curbCol = stripe ? '#d13d3d' : '#dfe5eb';
+          this.quad(ctx, p0.sx - p0.rw * 1.07, y0, p0.sx - p0.rw * 0.98, y0, p1.sx - p1.rw * 0.98, y1, p1.sx - p1.rw * 1.07, y1, curbCol);
+          this.quad(ctx, p0.sx + p0.rw * 0.98, y0, p0.sx + p0.rw * 1.07, y0, p1.sx + p1.rw * 1.07, y1, p1.sx + p1.rw * 0.98, y1, curbCol);
 
-        // Center dashed line
-        if (stripe) {
-          this.quad(ctx, p0.sx - p0.rw * 0.032, p0.sy, p0.sx + p0.rw * 0.032, p0.sy, p1.sx + p1.rw * 0.032, p1.sy, p1.sx - p1.rw * 0.032, p1.sy, '#e4ebf2');
+          // Center dashed line
+          if (stripe) {
+            this.quad(ctx, p0.sx - p0.rw * 0.032, y0, p0.sx + p0.rw * 0.032, y0, p1.sx + p1.rw * 0.032, y1, p1.sx - p1.rw * 0.032, y1, '#e4ebf2');
+          }
         }
 
-        // Steel guardrails along canyon drop-offs & sweepers
-        if (s.tunnel < 0.2) {
+        // 4. Steel guardrails with posts on BOTH sides (run cleanly up to tunnel portals)
+        if (s.tunnel < 0.06 && p0.sy > p1.sy) {
+          const rh0 = p0.rw * 0.14;
+          const rh1 = p1.rw * 0.14;
           if (s.guardrailR) {
-            const rh0 = p0.rw * 0.14;
-            const rh1 = p1.rw * 0.14;
-            this.quad(ctx, p0.sx + p0.rw * 1.12, p0.sy - rh0 * 0.72, p0.sx + p0.rw * 1.15, p0.sy - rh0 * 0.72, p1.sx + p1.rw * 1.15, p1.sy - rh1 * 0.72, p1.sx + p1.rw * 1.12, p1.sy - rh1 * 0.72, '#9aa5b1');
+            this.quad(ctx, p0.sx + p0.rw * 1.11, p0.sy - rh0 * 0.72, p0.sx + p0.rw * 1.15, p0.sy - rh0 * 0.72, p1.sx + p1.rw * 1.15, p1.sy - rh1 * 0.72, p1.sx + p1.rw * 1.11, p1.sy - rh1 * 0.72, '#9aa5b1');
             if (s.i % 2 === 0) {
               ctx.fillStyle = '#525d68';
-              ctx.fillRect(p0.sx + p0.rw * 1.12, p0.sy - rh0, Math.max(1.5, p0.rw * 0.025), rh0);
+              ctx.fillRect(p0.sx + p0.rw * 1.11, p0.sy - rh0, Math.max(1.5, p0.rw * 0.024), rh0);
             }
           }
           if (s.guardrailL) {
-            const rh0 = p0.rw * 0.14;
-            const rh1 = p1.rw * 0.14;
-            this.quad(ctx, p0.sx - p0.rw * 1.15, p0.sy - rh0 * 0.72, p0.sx - p0.rw * 1.12, p0.sy - rh0 * 0.72, p1.sx - p1.rw * 1.12, p1.sy - rh1 * 0.72, p1.sx - p1.rw * 1.15, p1.sy - rh1 * 0.72, '#9aa5b1');
+            this.quad(ctx, p0.sx - p0.rw * 1.15, p0.sy - rh0 * 0.72, p0.sx - p0.rw * 1.11, p0.sy - rh0 * 0.72, p1.sx - p1.rw * 1.11, p1.sy - rh1 * 0.72, p1.sx - p1.rw * 1.15, p1.sy - rh1 * 0.72, '#9aa5b1');
+            if (s.i % 2 === 0) {
+              ctx.fillStyle = '#525d68';
+              ctx.fillRect(p0.sx - p0.rw * 1.14, p0.sy - rh0, Math.max(1.5, p0.rw * 0.024), rh0);
+            }
           }
         }
 
-        // Tunnel ceiling, walls, lights & reflective cat's eyes
-        if (s.tunnel > 0.18) {
-          const th0 = p0.rw * (s.underpass > 0.2 ? 0.94 : 1.12);
-          const th1 = p1.rw * (s.underpass > 0.2 ? 0.94 : 1.12);
-          const wallCol = s.i % 2 === 0 ? '#2f343b' : '#262b32';
-          const ceilCol = s.i % 3 === 0 ? '#1b2026' : '#14171c';
-          this.quad(ctx, p0.sx - p0.rw * 1.16, p0.sy - th0, p0.sx - p0.rw * 1.07, p0.sy, p1.sx - p1.rw * 1.07, p1.sy, p1.sx - p1.rw * 1.16, p1.sy - th1, wallCol);
-          this.quad(ctx, p0.sx + p0.rw * 1.07, p0.sy, p0.sx + p0.rw * 1.16, p0.sy - th0, p1.sx + p1.rw * 1.16, p1.sy - th1, p1.sx + p1.rw * 1.07, p1.sy, wallCol);
-          this.quad(ctx, p0.sx - p0.rw * 1.18, p0.sy - th0, p0.sx + p0.rw * 1.18, p0.sy - th0, p1.sx + p1.rw * 1.18, p1.sy - th1, p1.sx - p1.rw * 1.18, p1.sy - th1, ceilCol);
+        // 5. Solid Tunnel / Underpass walls, mountain surround & ceiling (starts early at > 0.02!)
+        if (s.tunnel > 0.02 || s1.tunnel > 0.02) {
+          const th0 = p0.rw * (s.underpass > 0.1 ? 0.94 : 1.12);
+          const th1 = p1.rw * (s1.underpass > 0.1 ? 0.94 : 1.12);
+          const outerCol = s.underpass > 0.1 ? '#262b33' : '#24211f';
+          const wallCol = s.i % 2 === 0 ? '#31363e' : '#272c33';
+          const ceilCol = s.i % 3 === 0 ? '#1c2127' : '#15181d';
+          const y0 = p0.sy + ov;
+          const y1 = p1.sy - ov;
+          const flank0 = p0.rw * 4.2;
+          const flank1 = p1.rw * 4.2;
 
-          // Amber cat's eyes along tunnel walls for visceral speed sensation
-          if (s.i % 2 === 0) {
-            const dot = Math.max(1.5, p0.rw * 0.025);
+          // Solid outer mountain/embankment mass proportional to road width (fills screen up close, stays natural far away)
+          this.quad(ctx, p0.sx - flank0, y0, p0.sx - p0.rw * 1.07, y0, p1.sx - p1.rw * 1.07, y1, p1.sx - flank1, y1, outerCol);
+          this.quad(ctx, p0.sx - flank0, p0.sy - th0 * 1.35, p0.sx - p0.rw * 1.07, p0.sy - th0, p1.sx - p1.rw * 1.07, p1.sy - th1, p1.sx - flank1, p1.sy - th1 * 1.35, outerCol);
+          this.quad(ctx, p0.sx + p0.rw * 1.07, y0, p0.sx + flank0, y0, p1.sx + flank1, y1, p1.sx + p1.rw * 1.07, y1, outerCol);
+          this.quad(ctx, p0.sx + p0.rw * 1.07, p0.sy - th0, p0.sx + flank0, p0.sy - th0 * 1.35, p1.sx + flank1, p1.sy - th1 * 1.35, p1.sx + p1.rw * 1.07, p1.sy - th1, outerCol);
+
+          // Inner concrete tunnel side walls
+          this.quad(ctx, p0.sx - p0.rw * 1.12, p0.sy - th0, p0.sx - p0.rw * 1.07, y0, p1.sx - p1.rw * 1.07, y1, p1.sx - p1.rw * 1.12, p1.sy - th1, wallCol);
+          this.quad(ctx, p0.sx + p0.rw * 1.07, y0, p0.sx + p0.rw * 1.12, p0.sy - th0, p1.sx + p1.rw * 1.12, p1.sy - th1, p1.sx + p1.rw * 1.07, y1, wallCol);
+          // Ceiling deck
+          this.quad(ctx, p0.sx - p0.rw * 1.16, p0.sy - th0, p0.sx + p0.rw * 1.16, p0.sy - th0, p1.sx + p1.rw * 1.16, p1.sy - th1, p1.sx - p1.rw * 1.16, p1.sy - th1, ceilCol);
+
+          // Amber cat's eyes along tunnel walls
+          if (s.i % 2 === 0 && p0.rw > 4) {
+            const dot = Math.max(1.5, p0.rw * 0.026);
             ctx.fillStyle = '#ffbf5e';
             ctx.fillRect(p0.sx - p0.rw * 1.08, p0.sy - th0 * 0.28, dot, dot);
             ctx.fillRect(p0.sx + p0.rw * 1.06, p0.sy - th0 * 0.28, dot, dot);
@@ -595,36 +651,57 @@
           if (s.lamp) {
             this.quad(ctx, p0.sx - p0.rw * 0.24, p0.sy - th0 * 0.96, p0.sx + p0.rw * 0.24, p0.sy - th0 * 0.96, p1.sx + p1.rw * 0.24, p1.sy - th1 * 0.96, p1.sx - p1.rw * 0.24, p1.sy - th1 * 0.96, '#ffd68a');
             const glow = Math.max(0.08, (1 - fog) * 0.26);
-            this.quad(ctx, p0.sx - p0.rw * 0.88, p0.sy, p0.sx + p0.rw * 0.88, p0.sy, p1.sx + p1.rw * 0.88, p1.sy, p1.sx - p1.rw * 0.88, p1.sy, `rgba(255, 192, 92, ${glow})`);
+            this.quad(ctx, p0.sx - p0.rw * 0.88, y0, p0.sx + p0.rw * 0.88, y0, p1.sx + p1.rw * 0.88, y1, p1.sx - p1.rw * 0.88, y1, `rgba(255, 192, 92, ${glow})`);
           }
         }
 
-        // Tunnel portals
+        // 6. Tunnel portals wrapped in sculpted mountain rock (always visible, natural silhouette far away!)
         if (s.portalStart || s.portalEnd) {
           const ph = p0.rw * 1.16;
-          ctx.fillStyle = s.underpass > 0.2 ? '#343b44' : '#2d2926';
-          ctx.fillRect(p0.sx - p0.rw * 1.56, p0.sy - ph * 1.34, p0.rw * 3.12, ph * 0.36);
-          ctx.fillRect(p0.sx - p0.rw * 1.56, p0.sy - ph, p0.rw * 0.48, ph);
-          ctx.fillRect(p0.sx + p0.rw * 1.08, p0.sy - ph, p0.rw * 0.48, ph);
+          const mCol = s.underpass > 0.1 ? '#323942' : '#2e2925';
+          const trimCol = s.underpass > 0.1 ? '#454d58' : '#463f39';
+          const span = p0.rw * (s.underpass > 0.1 ? 3.2 : 4.2);
+          ctx.fillStyle = mCol;
+          // Sculpted rock ridge arching around the portal mouth
+          ctx.beginPath();
+          ctx.moveTo(p0.sx - span, p0.sy + ov);
+          ctx.lineTo(p0.sx - span * 0.65, p0.sy - ph * 1.55);
+          ctx.lineTo(p0.sx - p0.rw * 1.4, p0.sy - ph * (s.underpass > 0.1 ? 1.55 : 2.15));
+          ctx.lineTo(p0.sx + p0.rw * 1.4, p0.sy - ph * (s.underpass > 0.1 ? 1.55 : 2.15));
+          ctx.lineTo(p0.sx + span * 0.65, p0.sy - ph * 1.55);
+          ctx.lineTo(p0.sx + span, p0.sy + ov);
+          ctx.lineTo(p0.sx + p0.rw * 1.06, p0.sy + ov);
+          ctx.lineTo(p0.sx + p0.rw * 1.06, p0.sy - ph);
+          ctx.lineTo(p0.sx - p0.rw * 1.06, p0.sy - ph);
+          ctx.lineTo(p0.sx - p0.rw * 1.06, p0.sy + ov);
+          ctx.closePath();
+          ctx.fill();
+          // Concrete arch lintel & collar
+          ctx.fillStyle = trimCol;
+          ctx.fillRect(p0.sx - p0.rw * 1.24, p0.sy - ph * 1.16, p0.rw * 2.48, Math.max(2, ph * 0.16));
+          ctx.fillRect(p0.sx - p0.rw * 1.24, p0.sy - ph, Math.max(2, p0.rw * 0.18), ph + ov);
+          ctx.fillRect(p0.sx + p0.rw * 1.06, p0.sy - ph, Math.max(2, p0.rw * 0.18), ph + ov);
         }
 
-        // Distance marker signs (100m / 50m to tunnel)
-        if (s.marker && p0.rw > 20) {
+        // 7. Distance marker signs (100m / 50m to tunnel — lower threshold so no pop-in)
+        if (s.marker && p0.rw > 6) {
           const mx = p0.sx + p0.rw * 1.32;
-          const mw = p0.rw * 0.32;
-          const mh = p0.rw * 0.22;
+          const mw = Math.max(5, p0.rw * 0.34);
+          const mh = Math.max(4, p0.rw * 0.22);
           ctx.fillStyle = '#56606b';
-          ctx.fillRect(mx - 2, p0.sy - mh * 1.6, 4, mh * 1.6);
+          ctx.fillRect(mx - Math.max(1, mw * 0.06), p0.sy - mh * 1.6, Math.max(2, mw * 0.12), mh * 1.6);
           ctx.fillStyle = '#f5a623';
           ctx.fillRect(mx - mw / 2, p0.sy - mh * 1.9, mw, mh);
-          ctx.fillStyle = '#0e1114';
-          ctx.font = `700 ${Math.max(8, Math.round(mh * 0.56))}px "JetBrains Mono", monospace`;
-          ctx.textAlign = 'center';
-          ctx.textBaseline = 'middle';
-          ctx.fillText(s.marker, mx, p0.sy - mh * 1.4);
+          if (p0.rw > 22) {
+            ctx.fillStyle = '#0e1114';
+            ctx.font = `700 ${Math.max(8, Math.round(mh * 0.56))}px "JetBrains Mono", monospace`;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(s.marker, mx, p0.sy - mh * 1.4);
+          }
         }
 
-        // Start/finish gantry
+        // 8. Start/finish gantry
         if (s.gantry) {
           const gh = p0.rw * 1.18;
           ctx.fillStyle = '#2e353f';
@@ -641,8 +718,8 @@
           }
         }
 
-        // Apex chevron boards
-        if (s.chevron !== 0) {
+        // 9. Apex chevron boards
+        if (s.chevron !== 0 && s.tunnel < 0.05) {
           const chX = p0.sx + s.chevron * p0.rw * 1.24;
           const cw = Math.max(3, p0.rw * 0.12);
           const ch = Math.max(4, p0.rw * 0.16);
@@ -657,26 +734,33 @@
           ctx.fill();
         }
 
-        // Trees
+        // 10. Trees (two-tier layered silhouettes)
         for (const tr of s.trees) {
           const tx = p0.sx + tr.side * tr.offset * p0.scale;
           const th = 7.4 * tr.scale * p0.scale;
           const tw = 2.6 * tr.scale * p0.scale;
-          if (tw < 1.3) continue;
+          if (tw < 1.1) continue;
           ctx.fillStyle = '#2d231a';
-          ctx.fillRect(tx - tw * 0.1, p0.sy - th * 0.3, tw * 0.2, th * 0.3);
-          ctx.fillStyle = tr.kind === 'palm' ? '#2c5b3e' : (stripe ? '#1d4a34' : '#173c2a');
+          ctx.fillRect(tx - tw * 0.1, p0.sy - th * 0.28, tw * 0.2, th * 0.28);
+          ctx.fillStyle = tr.kind === 'palm' ? '#244e34' : (stripe ? '#163b29' : '#123122');
+          ctx.beginPath();
+          ctx.moveTo(tx, p0.sy - th * 0.78);
+          ctx.lineTo(tx - tw * 1.04, p0.sy - th * 0.24);
+          ctx.lineTo(tx + tw * 1.04, p0.sy - th * 0.24);
+          ctx.closePath();
+          ctx.fill();
+          ctx.fillStyle = tr.kind === 'palm' ? '#2e6343' : (stripe ? '#1f5038' : '#19422e');
           ctx.beginPath();
           ctx.moveTo(tx, p0.sy - th);
-          ctx.lineTo(tx - tw, p0.sy - th * 0.26);
-          ctx.lineTo(tx + tw, p0.sy - th * 0.26);
+          ctx.lineTo(tx - tw * 0.76, p0.sy - th * 0.5);
+          ctx.lineTo(tx + tw * 0.76, p0.sy - th * 0.5);
           ctx.closePath();
           ctx.fill();
         }
 
-        if (fog > 0.38 && s.tunnel < 0.2) {
-          ctx.fillStyle = `rgba(34, 44, 58, ${(fog - 0.38) * 0.34})`;
-          ctx.fillRect(0, p1.sy, w, Math.max(0, p0.sy - p1.sy));
+        if (fog > 0.42 && s.tunnel < 0.15 && roadVisible) {
+          ctx.fillStyle = `rgba(34, 44, 58, ${(fog - 0.42) * 0.32})`;
+          ctx.fillRect(-10, p1.sy, w + 20, Math.max(0, p0.sy - p1.sy));
         }
       }
 
@@ -1019,7 +1103,8 @@
       ctx.strokeStyle = 'rgba(255, 255, 255, 0.12)';
       ctx.lineWidth = dpr;
       ctx.beginPath();
-      ctx.roundRect(x0, y0, size, size, 7 * dpr);
+      if (ctx.roundRect) ctx.roundRect(x0, y0, size, size, 7 * dpr);
+      else ctx.rect(x0, y0, size, size);
       ctx.fill();
       ctx.stroke();
 
