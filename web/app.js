@@ -429,6 +429,17 @@
       });
       el.cruiseEngineList.appendChild(dBtn);
     }
+    keepActiveEngineVisible();
+  }
+
+  function keepActiveEngineVisible() {
+    const box = el.engineGrid;
+    const row = box.querySelector('.tui-eng-row.active');
+    if (!row) return;
+    const boxRect = box.getBoundingClientRect();
+    const rowRect = row.getBoundingClientRect();
+    if (rowRect.top < boxRect.top) box.scrollTop -= boxRect.top - rowRect.top;
+    else if (rowRect.bottom > boxRect.bottom) box.scrollTop += rowRect.bottom - boxRect.bottom;
   }
 
   function renderCatalogActive() {
@@ -440,6 +451,7 @@
     for (const child of el.cruiseEngineList.children) {
       child.classList.toggle('active', Number(child.dataset.index) === currentEngine);
     }
+    keepActiveEngineVisible();
   }
 
   function saveWav(chunks) {

@@ -72,6 +72,14 @@
         <span>manifold <span id="map-val">1.01</span> bar</span>
       </div>
 
+      <!-- Mobile-only touch pedals so phones can drive in TUI mode too -->
+      <div class="tui-mobile-pedals" aria-label="Touch pedals">
+        <button type="button" id="pedal-brake" class="touch-btn touch-brake">Brake</button>
+        <button type="button" id="pedal-clutch" class="touch-btn touch-aux">Clutch</button>
+        <button type="button" id="btn-blip" class="touch-btn touch-aux">Blip</button>
+        <button type="button" id="pedal-gas" class="touch-btn touch-gas">Gas</button>
+      </div>
+
       <div class="tui-settings-line">
         <button type="button" id="btn-gearbox" class="tui-link" title="Toggle gearbox (G)">gearbox <span id="lbl-gearbox">manual</span></button>
         <button type="button" id="btn-traction" class="tui-link" title="Toggle traction control (T)">traction <span id="lbl-traction">on</span></button>
@@ -111,14 +119,6 @@
           <span class="tui-key-static"><b>+/-</b> volume</span>
           <button type="button" id="leg-mode" class="tui-key-item"><b>M/Tab</b> cruise</button>
         </div>
-      </div>
-
-      <!-- Mobile-only touch pedals so phones can drive in TUI mode too -->
-      <div class="tui-mobile-pedals" aria-label="Touch pedals">
-        <button type="button" id="pedal-brake" class="touch-btn touch-brake">Brake</button>
-        <button type="button" id="pedal-clutch" class="touch-btn touch-aux">Clutch</button>
-        <button type="button" id="btn-blip" class="touch-btn touch-aux">Blip</button>
-        <button type="button" id="pedal-gas" class="touch-btn touch-gas">Gas</button>
       </div>
     </main>
 

@@ -673,7 +673,9 @@ body.mode-tui .top-cpu { display: none; }
 
 /* Responsive mobile layout */
 @media (max-width: 760px) {
-  .app { padding: 12px 12px max(18px, env(safe-area-inset-bottom)); }
+  .app, body.mode-cruise .app {
+    padding: 12px max(12px, env(safe-area-inset-right)) calc(18px + env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+  }
   .brand-sub { display: none; }
   .tui-engines {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -701,9 +703,30 @@ body.mode-tui .top-cpu { display: none; }
 }
 
 @media (max-width: 520px) {
-  .tui-engines { grid-template-columns: 1fr; max-height: 220px; overflow-y: auto; }
+  .topbar { gap: 8px 12px; }
+  .topbar-right { flex: 1 1 100%; justify-content: space-between; gap: 8px; }
+  .mode-btn { padding: 7px 6px; }
+  .audio-btn { min-height: 36px; padding: 6px 14px; }
+  .tui-engines {
+    grid-template-columns: 1fr;
+    grid-template-rows: none;
+    grid-auto-flow: row;
+    grid-auto-rows: max-content;
+    align-content: start;
+    max-height: 220px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
   .tui-pedals-line .tui-track-clutch, .tui-pedals-line .tui-pedal-lbl:nth-of-type(3) { display: none; }
   .tui-legend { font-size: 0.78rem; }
   .drawer-grid { grid-template-columns: 1fr; }
   .hud-top-left { max-width: calc(100% - 80px); }
+}
+
+@media (max-width: 360px) {
+  .cruise-hud { gap: 8px; padding: 0 8px; }
+  .chud-left { max-width: 72px; }
+  .chud-center { min-width: 40px; gap: 5px; }
+  .chud-rpm { width: 36px; font-size: 0.8rem; }
+  .chud-right { gap: 8px; }
 }
